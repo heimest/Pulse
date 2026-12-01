@@ -4,10 +4,7 @@
  */
 
 export type PulseEventType =
-  | "MonitorCreated"
-  | "MonitorDeleted"
-  | "CheckRequested"
-  | "CheckCompleted";
+  "MonitorCreated" | "MonitorDeleted" | "CheckRequested" | "CheckCompleted";
 
 export interface PulseEventEnvelope<
   TType extends PulseEventType = PulseEventType,
