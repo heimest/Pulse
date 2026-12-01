@@ -11,7 +11,15 @@ export const PULSE_ROUTING_KEYS = {
 
 export const PULSE_QUEUES = {
   checkerWork: "pulse.checker.work",
-  monitorResults: "pulse.monitor.results",
+  checkerWorkRetry: "pulse.checker.work.retry",
   checkerWorkDlq: "pulse.checker.work.dlq",
+  monitorResults: "pulse.monitor.results",
+  monitorResultsRetry: "pulse.monitor.results.retry",
   monitorResultsDlq: "pulse.monitor.results.dlq",
+  compositionProjections: "pulse.composition.projections",
+  compositionProjectionsRetry: "pulse.composition.projections.retry",
+  compositionProjectionsDlq: "pulse.composition.projections.dlq",
 } as const;
+
+/** Optional Kafka retained-log topic (same envelopes as RabbitMQ). */
+export const PULSE_KAFKA_TOPIC = "pulse.events";

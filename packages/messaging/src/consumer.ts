@@ -1,4 +1,5 @@
 import type { ConfirmChannel, ConsumeMessage } from "amqplib";
+import { dlqFor, retryQueueFor } from "./topology.js";
 
 export type MessageHandler = (
   payload: unknown,
@@ -14,8 +15,8 @@ export interface ConsumeOptions {
 /**
  * Consumes JSON messages with explicit ack semantics.
  * ack   — local business commit succeeded
- * retry — republish to the same queue with x-attempt++, then ack original
- * dead  — nack without requeue (DLX → DLQ)
+ * retry — route to the delayed retry queue, then ack the original
+ * dead  — publish a diagnostic copy to the DLQ, then ack the original
  */
 export async function consumeJson(
   channel: ConfirmChannel,
@@ -23,18 +24,30 @@ export async function consumeJson(
   handler: MessageHandler,
 ): Promise<void> {
   const maxAttempts = options.maxAttempts ?? 5;
+  const retryQueue = retryQueueFor(options.queue);
+  const dlq = dlqFor(options.queue);
 
   await channel.consume(options.queue, (message) => {
     if (!message) {
       return;
     }
-    void processMessage(channel, options.queue, message, handler, maxAttempts);
+    void processMessage(
+      channel,
+      options.queue,
+      retryQueue,
+      dlq,
+      message,
+      handler,
+      maxAttempts,
+    );
   });
 }
 
 async function processMessage(
   channel: ConfirmChannel,
-  queue: string,
+  workQueue: string,
+  retryQueue: string,
+  dlq: string,
   message: ConsumeMessage,
   handler: MessageHandler,
   maxAttempts: number,
@@ -43,7 +56,8 @@ async function processMessage(
   try {
     payload = JSON.parse(message.content.toString("utf8"));
   } catch {
-    channel.nack(message, false, false);
+    await publishDeadLetter(channel, dlq, message, "invalid_json");
+    channel.ack(message);
     return;
   }
 
@@ -53,30 +67,92 @@ async function processMessage(
       channel.ack(message);
       return;
     }
-    if (decision === "dead") {
-      channel.nack(message, false, false);
-      return;
-    }
 
     const attempt = Number(message.properties.headers?.["x-attempt"] ?? 0) + 1;
-    if (attempt >= maxAttempts) {
-      channel.nack(message, false, false);
+    if (decision === "dead" || attempt >= maxAttempts) {
+      await publishDeadLetter(
+        channel,
+        dlq,
+        message,
+        decision === "dead" ? "permanent_failure" : "retry_exhausted",
+        attempt,
+      );
+      channel.ack(message);
       return;
     }
 
-    const headers = {
-      ...(message.properties.headers ?? {}),
-      "x-attempt": attempt,
-    };
-    channel.sendToQueue(queue, message.content, {
+    channel.sendToQueue(retryQueue, message.content, {
       contentType: message.properties.contentType,
       deliveryMode: 2,
       persistent: true,
-      headers,
+      headers: {
+        ...(message.properties.headers ?? {}),
+        "x-attempt": attempt,
+        "x-retry-reason": "transient_failure",
+        "x-source-queue": workQueue,
+      },
       timestamp: Date.now(),
     });
     channel.ack(message);
-  } catch {
-    channel.nack(message, false, true);
+  } catch (error) {
+    const attempt = Number(message.properties.headers?.["x-attempt"] ?? 0) + 1;
+    if (attempt >= maxAttempts) {
+      await publishDeadLetter(
+        channel,
+        dlq,
+        message,
+        error instanceof Error ? error.message : "handler_exception",
+        attempt,
+      );
+      channel.ack(message);
+      return;
+    }
+    channel.sendToQueue(retryQueue, message.content, {
+      contentType: message.properties.contentType,
+      deliveryMode: 2,
+      persistent: true,
+      headers: {
+        ...(message.properties.headers ?? {}),
+        "x-attempt": attempt,
+        "x-retry-reason": "handler_exception",
+        "x-source-queue": workQueue,
+      },
+      timestamp: Date.now(),
+    });
+    channel.ack(message);
   }
+}
+
+async function publishDeadLetter(
+  channel: ConfirmChannel,
+  dlq: string,
+  message: ConsumeMessage,
+  reason: string,
+  attempt?: number,
+): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    channel.sendToQueue(
+      dlq,
+      message.content,
+      {
+        contentType: message.properties.contentType,
+        deliveryMode: 2,
+        persistent: true,
+        headers: {
+          ...(message.properties.headers ?? {}),
+          "x-death-reason": reason,
+          "x-failed-at": new Date().toISOString(),
+          ...(attempt !== undefined ? { "x-attempt": attempt } : {}),
+        },
+        timestamp: Date.now(),
+      },
+      (error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve();
+      },
+    );
+  });
 }

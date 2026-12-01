@@ -11,7 +11,9 @@
   "dependencies": {
     "@grpc/grpc-js": "^1.14.0",
     "@grpc/proto-loader": "^0.8.0",
+    "@pulse/kafka-bridge": "workspace:*",
     "@pulse/messaging": "workspace:*",
+    "@pulse/outbox": "workspace:*",
     "fastify": "^5.8.0",
     "pg": "^8.16.3"
   },

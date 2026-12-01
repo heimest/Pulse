@@ -2,9 +2,10 @@
 
 ## Exchange
 
-| Name           | Type  | Durable |
-| -------------- | ----- | ------- |
-| `pulse.events` | topic | yes     |
+| Name               | Type   | Durable |
+| ------------------ | ------ | ------- |
+| `pulse.events`     | topic  | yes     |
+| `pulse.events.dlx` | direct | yes     |
 
 ## Routing keys
 
@@ -17,11 +18,24 @@
 
 ## Queues
 
-| Queue                   | Binding key                                             | Consumer | DLQ                         |
-| ----------------------- | ------------------------------------------------------- | -------- | --------------------------- |
-| `pulse.checker.work`    | `monitor.created`, `monitor.deleted`, `check.requested` | Checker  | `pulse.checker.work.dlq`    |
-| `pulse.monitor.results` | `check.completed`                                       | Monitor  | `pulse.monitor.results.dlq` |
+| Queue                           | Binding keys                                            | Consumer    | Retry (TTL 5s)                        | DLQ                                 |
+| ------------------------------- | ------------------------------------------------------- | ----------- | ------------------------------------- | ----------------------------------- |
+| `pulse.checker.work`            | `monitor.created`, `monitor.deleted`, `check.requested` | Checker     | `pulse.checker.work.retry`            | `pulse.checker.work.dlq`            |
+| `pulse.monitor.results`         | `check.completed`                                       | Monitor     | `pulse.monitor.results.retry`         | `pulse.monitor.results.dlq`         |
+| `pulse.composition.projections` | `monitor.created`, `monitor.deleted`, `check.completed` | Composition | `pulse.composition.projections.retry` | `pulse.composition.projections.dlq` |
 
-Dead-letter exchanges use the default direct DLX binding with the DLQ name as
-routing key. Messages land in a DLQ after the consumer rejects them as
-permanent failures or after retry exhaustion.
+## Retry policy
+
+Transient failures route to the paired retry queue with `x-message-ttl=5000`.
+When the TTL expires, RabbitMQ dead-letters the message back to the work queue.
+Headers keep `x-attempt`, `x-retry-reason`, and `x-source-queue`.
+
+Permanent failures publish a diagnostic copy to the DLQ with `x-death-reason`
+and `x-failed-at`, then acknowledge the original work message.
+
+## Naming and ownership
+
+- Exchange and queue names are owned by the Pulse platform contracts package.
+- Producers publish only to `pulse.events` with documented routing keys.
+- Each logical consumer owns one durable work queue (competing consumers share it).
+- Retirement: unbind, drain, then delete after consumers no longer declare the name.

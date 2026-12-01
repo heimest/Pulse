@@ -27,7 +27,7 @@ pnpm --filter @pulse/monitor-service start
 
 Santé : `curl -fsS http://127.0.0.1:3000/health` → `{"status":"ok"}`.
 
-### Stack Docker Compose (Postgres + Monitor + Checker)
+### Stack Docker Compose (Postgres + RabbitMQ + services)
 
 ```bash
 docker compose up --build
@@ -35,7 +35,24 @@ docker compose up --build
 
 - Monitor : `http://127.0.0.1:3000`
 - Checker : `http://127.0.0.1:3001`
+- Composition : `http://127.0.0.1:3002`
 - Postgres (hôte) : `postgres://pulse:pulse@127.0.0.1:5433/pulse`
+- RabbitMQ AMQP : `amqp://guest:guest@127.0.0.1:5672`
+- RabbitMQ UI : `http://127.0.0.1:15672` (guest/guest)
+
+Avec `RABBITMQ_URL` (défaut Compose) : Monitor publie via outbox, Checker
+consomme les faits et republie `CheckCompleted`, Composition projette une vue
+locale. Sans `RABBITMQ_URL`, le Checker garde le polling REST.
+
+Smoke événementiel : `./scripts/eda-smoke.sh`
+
+Kafka optionnel (retained log) :
+
+```bash
+KAFKA_BROKERS=kafka:9092 docker compose --profile kafka up --build
+```
+
+Voir `docs/eda/` (ADR, topology, outbox, guarantees, contracts, ops, Kafka).
 
 ### Services Node locaux avec Postgres
 
@@ -53,9 +70,10 @@ export CHECK_INTERVAL_MS=15000
 pnpm --filter @pulse/checker-service dev
 ```
 
-Le Checker interroge périodiquement le Monitor, vérifie chaque URL, puis
-enregistre le résultat via `POST /monitors/:id/checks`. Un passage manuel est
-possible avec `curl -fsS -X POST http://127.0.0.1:3001/checks/run`.
+Sans broker, le Checker interroge périodiquement le Monitor et poste les
+résultats en REST. Avec RabbitMQ, le registre Checker est alimenté par les
+événements et les résultats passent par l’outbox `CheckCompleted`. Un passage
+manuel reste possible avec `curl -fsS -X POST http://127.0.0.1:3001/checks/run`.
 
 ### Service mesh (Minikube + Istio)
 

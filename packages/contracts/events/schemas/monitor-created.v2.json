@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pulse.local/events/MonitorCreated/v2",
+  "title": "MonitorCreated",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "type", "version", "occurredAt", "data"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "MonitorCreated" },
+    "version": { "const": 2 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["monitorId", "name", "url", "intervalSeconds", "owner"],
+      "properties": {
+        "monitorId": { "type": "string", "format": "uuid" },
+        "name": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "format": "uri" },
+        "intervalSeconds": { "type": "integer", "minimum": 5 },
+        "owner": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

@@ -1,10 +1,13 @@
 import {
   connectMessaging,
   consumeJson,
+  createDurableProcessedEventStore,
   createProcessedEventSet,
   PULSE_QUEUES,
   type MessagingConnection,
+  type ProcessedEventStore,
 } from "@pulse/messaging";
+import type { Pool } from "pg";
 import type { MonitorStore } from "../domain/types.js";
 
 type ConsumerLog = {
@@ -35,12 +38,19 @@ export function createResultsConsumer(
   store: MonitorStore,
   rabbitmqUrl: string,
   log: ConsumerLog,
+  pool?: Pool,
 ): ResultsConsumer {
   let messaging: MessagingConnection | undefined;
-  const processed = createProcessedEventSet();
+  let processed: ProcessedEventStore = createProcessedEventSet();
 
   return {
     async start() {
+      if (pool) {
+        processed = await createDurableProcessedEventStore(
+          pool,
+          "monitor-results",
+        );
+      }
       messaging = await connectMessaging(rabbitmqUrl, { prefetch: 10 });
       await consumeJson(
         messaging.channel,
@@ -55,7 +65,7 @@ export function createResultsConsumer(
           ) {
             return "dead";
           }
-          if (processed.has(envelope.eventId)) {
+          if (await processed.has(envelope.eventId)) {
             return "ack";
           }
 
@@ -65,6 +75,7 @@ export function createResultsConsumer(
               httpStatusCode: envelope.data.httpStatusCode ?? null,
               responseTimeMs: envelope.data.responseTimeMs ?? null,
               errorMessage: envelope.data.errorMessage ?? null,
+              sourceEventId: envelope.eventId,
             });
             if (!check) {
               log.warn(
@@ -73,9 +84,13 @@ export function createResultsConsumer(
               );
               return "dead";
             }
-            processed.add(envelope.eventId);
+            await processed.add(envelope.eventId);
             log.info(
-              { monitorId: check.monitorId, status: check.status },
+              {
+                monitorId: check.monitorId,
+                status: check.status,
+                eventId: envelope.eventId,
+              },
               "stored check from event",
             );
             return "ack";

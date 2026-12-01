@@ -4,11 +4,14 @@ WORKDIR /app
 FROM base AS builder
 RUN npm install --global pnpm@12.11.2
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/messaging/package.json packages/messaging/package.json
 COPY apps/composition-service/package.json apps/composition-service/package.json
 RUN pnpm install --frozen-lockfile
+COPY packages/messaging packages/messaging
 COPY apps/composition-service/tsconfig.json apps/composition-service/tsconfig.json
 COPY apps/composition-service/src apps/composition-service/src
-RUN pnpm --filter @pulse/composition-service build \
+RUN pnpm --filter @pulse/messaging build \
+    && pnpm --filter @pulse/composition-service build \
     && pnpm --filter @pulse/composition-service --prod deploy --legacy /out
 
 FROM base AS runtime

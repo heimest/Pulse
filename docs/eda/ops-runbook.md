@@ -1,89 +1,84 @@
-# EDA ops: correlation, metrics, and DLQ runbook
+# EDA ops: correlation, metrics, security, and DLQ runbook
+
+## Service objective (example)
+
+**Objective:** 99% of accepted `MonitorCreated` facts yield a Checker local
+registration within 10 seconds over 30 days.
+
+**Signals:** Monitor outbox `created_at` → Checker log `monitor registered from
+event` (same `eventId` / `correlationId`). Broker uptime alone is not enough.
 
 ## Correlation
 
-HTTP entry points should carry `x-correlation-id` (or generate one). Monitor
-writes that value into the outbox envelope as `correlationId`. The outbox relay
-copies it into RabbitMQ message headers so Checker logs and `CheckCompleted`
-events can keep the same trail.
+HTTP entry points carry or generate `x-correlation-id`. Monitor writes it into
+the outbox envelope. Relays copy it into RabbitMQ (and optional Kafka) headers.
+Checker / Composition logs keep `eventId`, `correlationId`, and `monitorId`.
 
-Look for:
+Useful fields: request correlation id, event id, event type/version, aggregate
+id, consumer name, attempt count.
 
-- HTTP access logs on Monitor / Composition
-- Outbox relay logs (`eventId`, `aggregateId`)
-- Checker worker logs (`monitorId`, `eventId`)
-- Stored check rows linked by `monitorId` and timestamp
+## Metrics endpoints
 
-## Metrics to watch
+- `GET /metrics/eda` on Monitor — unpublished outbox count + oldest age
+- `GET /metrics/eda` on Checker — checker outbox backlog
+- `GET /metrics/eda` on Composition — projection freshness and sizes
 
-| Signal                        | Healthy signal                      | Alert idea                    |
-| ----------------------------- | ----------------------------------- | ----------------------------- |
-| Outbox unpublished age        | Rows published within a few seconds | Age > 30s or backlog growing  |
-| `pulse.checker.work` depth    | Near zero outside check bursts      | Sustained depth growth        |
-| `pulse.monitor.results` depth | Near zero                           | Sustained depth growth        |
-| `x-attempt` retries           | Occasional transient retries only   | Rising retry rate             |
-| DLQ message count             | Empty                               | Any new DLQ message           |
-| Checker mode                  | `rabbitmq` when broker configured   | Unexpected fallback to `poll` |
-
-Compose management UI: `http://localhost:15672` (guest/guest locally).
-
-Useful RabbitMQ checks:
+Also watch RabbitMQ queue depth, retries (`x-attempt`), and DLQ counts
+(`http://localhost:15672`, guest/guest locally).
 
 ```bash
 docker compose exec rabbitmq rabbitmqctl list_queues name messages consumers
-docker compose exec rabbitmq rabbitmqctl list_queues name messages_ready messages_unacknowledged
 ```
-
-Outbox backlog (Postgres):
 
 ```sql
-SELECT COUNT(*) AS unpublished,
-       MIN(created_at) AS oldest
+SELECT producer, COUNT(*) AS unpublished, MIN(created_at) AS oldest
 FROM outbox_events
-WHERE published_at IS NULL;
+WHERE published_at IS NULL
+GROUP BY producer;
 ```
+
+## Alerts (suggested)
+
+| Signal           | Alert idea                             |
+| ---------------- | -------------------------------------- |
+| Outbox age       | oldest unpublished > 30s               |
+| Work queue depth | sustained growth                       |
+| Retry rate       | rising `x-attempt`                     |
+| DLQ count        | any new message                        |
+| Checker mode     | unexpected `poll` when broker expected |
+
+## Broker permission matrix
+
+| Identity                | Publish                            | Consume                         | Configure / DLQ inspect |
+| ----------------------- | ---------------------------------- | ------------------------------- | ----------------------- |
+| `monitor-publisher`     | `pulse.events`                     | `pulse.monitor.results`         | no                      |
+| `checker-worker`        | `pulse.events` (`check.completed`) | `pulse.checker.work` (+ retry)  | no                      |
+| `composition-projector` | none                               | `pulse.composition.projections` | no                      |
+| `platform-operator`     | replay only via change control     | DLQ read                        | yes (audit)             |
+
+Do not reuse Compose `guest` outside local demos. Prefer TLS and per-service
+users/vhosts in shared environments.
+
+## Sensitive payloads
+
+Events carry monitor URLs and names. Treat DLQ, management UI, and logs as
+copies of business data: least privilege, retention limits, and no secrets in
+envelopes. Mask URLs with credentials if ever present (Pulse rejects credential
+leakage by accepting only http(s) monitor URLs without embedding secrets).
 
 ## DLQ runbook
 
-Queues:
+Queues: `pulse.checker.work.dlq`, `pulse.monitor.results.dlq`,
+`pulse.composition.projections.dlq`.
 
-- `pulse.checker.work.dlq`
-- `pulse.monitor.results.dlq`
+1. **Detect** — DLQ depth / alert
+2. **Inspect** — payload, `x-death-reason`, `x-attempt`, `eventId`
+3. **Decide** — repair code/data, replay, or discard
+4. **Abort** — stop replay if idempotence is unproven or payload is obsolete
+5. **Audit** — record operator, reason, event ids, outcome
 
-### 1. Inspect
+### Replay
 
-```bash
-docker compose exec rabbitmq rabbitmqctl list_queues name messages
-# Then use the management UI to peek at payload, headers, and x-attempt.
-```
-
-Capture `eventId`, `eventType`, `aggregateId`, and the failure context from
-service logs before changing anything.
-
-### 2. Repair
-
-Fix the consumer bug or data issue that made the message permanently fail
-(unknown monitor, invalid payload, downstream store error). Redeploy or restart
-the fixed consumer.
-
-### 3. Replay
-
-Publish a corrected copy to the live exchange/routing key, or move the DLQ
-message back to the work queue only after the fix is live. Prefer a new
-`eventId` when the business effect must not collide with a half-applied first
-attempt; keep the original `eventId` when the consumer is proven idempotent.
-
-### 4. Discard
-
-If the event is obsolete (monitor already deleted, duplicate business fact),
-acknowledge/purge the DLQ message and document why in the incident note.
-
-## Broker permissions (prod note)
-
-Split credentials:
-
-- Monitor publisher / outbox relay: write to `pulse.events`, read outbox DB
-- Checker consumer: consume `pulse.checker.work`, publish `check.completed`
-- Monitor results consumer: consume `pulse.monitor.results`
-
-Do not reuse the local `guest` user outside Compose.
+Prefer the normal idempotent consumer path. Keep the original `eventId` when the
+consumer store is durable; use a new id only when the first attempt left an
+ambiguous partial effect that cannot be reconciled.

@@ -1,12 +1,16 @@
 import {
   connectMessaging,
   consumeJson,
+  createDurableProcessedEventStore,
   createProcessedEventSet,
   PULSE_QUEUES,
   type MessagingConnection,
+  type ProcessedEventStore,
 } from "@pulse/messaging";
+import type { OutboxStore } from "@pulse/outbox";
+import type { Pool } from "pg";
 import {
-  createEventResultPublisher,
+  createOutboxResultPublisher,
   type ResultPublisher,
 } from "./result-publisher.js";
 import { createCheckRunner, type CheckRunner } from "./runner.js";
@@ -57,9 +61,11 @@ export function createEventWorker(
   httpChecker: HttpChecker,
   log: WorkerLog,
   pollIntervalMs: number,
+  outbox: OutboxStore,
+  pool?: Pool,
 ): EventWorker {
   const registry = createWorkRegistry();
-  const processed = createProcessedEventSet();
+  let processed: ProcessedEventStore = createProcessedEventSet();
   let messaging: MessagingConnection | undefined;
   let publisher: ResultPublisher | undefined;
   let runner: CheckRunner | undefined;
@@ -85,8 +91,14 @@ export function createEventWorker(
       return runner;
     },
     async start() {
+      if (pool) {
+        processed = await createDurableProcessedEventStore(
+          pool,
+          "checker-work",
+        );
+      }
       messaging = await connectMessaging(rabbitmqUrl, { prefetch: 10 });
-      publisher = createEventResultPublisher(messaging.channel);
+      publisher = createOutboxResultPublisher(outbox);
       runner = createCheckRunner(registryClient, httpChecker, log);
 
       await consumeJson(
@@ -97,7 +109,7 @@ export function createEventWorker(
           if (!envelope.eventId || !envelope.type) {
             return "dead";
           }
-          if (processed.has(envelope.eventId)) {
+          if (await processed.has(envelope.eventId)) {
             return "ack";
           }
 
@@ -107,7 +119,7 @@ export function createEventWorker(
               return "dead";
             }
             registry.upsert(monitor);
-            processed.add(envelope.eventId);
+            await processed.add(envelope.eventId);
             log.info(
               {
                 monitorId: monitor.id,
@@ -125,7 +137,7 @@ export function createEventWorker(
               return "dead";
             }
             registry.remove(monitorId);
-            processed.add(envelope.eventId);
+            await processed.add(envelope.eventId);
             log.info(
               {
                 monitorId,
@@ -150,7 +162,7 @@ export function createEventWorker(
                 checkPayload,
                 envelope.correlationId,
               );
-              processed.add(envelope.eventId);
+              await processed.add(envelope.eventId);
               return "ack";
             } catch (error) {
               log.error({ err: error, monitorId }, "requested check failed");
@@ -159,7 +171,7 @@ export function createEventWorker(
           }
 
           log.warn({ type: envelope.type }, "ignored unknown work event");
-          processed.add(envelope.eventId);
+          await processed.add(envelope.eventId);
           return "ack";
         },
       );

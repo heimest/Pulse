@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto";
-import type { ConfirmChannel } from "amqplib";
-import { publishJson, PULSE_ROUTING_KEYS } from "@pulse/messaging";
+import type { OutboxStore } from "@pulse/outbox";
+import { enqueueCheckCompleted } from "./check-outbox.js";
 import type { CheckPayload, MonitorClient } from "./types.js";
 
 export interface ResultPublisher {
@@ -21,37 +20,12 @@ export function createHttpResultPublisher(
   };
 }
 
-export function createEventResultPublisher(
-  channel: ConfirmChannel,
+export function createOutboxResultPublisher(
+  outbox: OutboxStore,
 ): ResultPublisher {
   return {
     async report(monitorId, payload, correlationId) {
-      const eventId = randomUUID();
-      const checkedAt = new Date().toISOString();
-      await publishJson(
-        channel,
-        PULSE_ROUTING_KEYS.CheckCompleted,
-        {
-          eventId,
-          type: "CheckCompleted",
-          version: 1,
-          occurredAt: checkedAt,
-          ...(correlationId ? { correlationId } : {}),
-          data: {
-            monitorId,
-            status: payload.status,
-            httpStatusCode: payload.httpStatusCode,
-            responseTimeMs: payload.responseTimeMs,
-            checkedAt,
-            errorMessage: payload.errorMessage,
-          },
-        },
-        {
-          eventId,
-          monitorId,
-          ...(correlationId ? { correlationId } : {}),
-        },
-      );
+      await enqueueCheckCompleted(outbox, monitorId, payload, correlationId);
     },
   };
 }

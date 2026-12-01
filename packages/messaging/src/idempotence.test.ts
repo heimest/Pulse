@@ -1,13 +1,12 @@
-import { test, expect } from "vitest";
+import { expect, test } from "vitest";
 import { createProcessedEventSet } from "./idempotence.js";
 
-test("remembers processed event ids and evicts oldest when full", () => {
-  const set = createProcessedEventSet(2);
-  set.add("a");
-  set.add("b");
-  expect(set.has("a")).toBe(true);
-  set.add("c");
-  expect(set.has("a")).toBe(false);
-  expect(set.has("b")).toBe(true);
-  expect(set.has("c")).toBe(true);
+test("processed event set remembers event ids", async () => {
+  const processed = createProcessedEventSet(2);
+  expect(await processed.has("a")).toBe(false);
+  await processed.add("a");
+  expect(await processed.has("a")).toBe(true);
+  await processed.add("b");
+  await processed.add("c");
+  expect(await processed.has("a")).toBe(false);
 });

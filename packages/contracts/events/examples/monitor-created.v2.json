@@ -1,0 +1,14 @@
+{
+  "eventId": "7f4a3c1d-5e6f-7081-2c3d-4e5f60718293",
+  "type": "MonitorCreated",
+  "version": 2,
+  "occurredAt": "2026-03-01T10:20:00.000Z",
+  "correlationId": "corr-create-2",
+  "data": {
+    "monitorId": "22222222-2222-2222-2222-222222222222",
+    "name": "Docs",
+    "url": "https://docs.example.com",
+    "intervalSeconds": 60,
+    "owner": "platform-team"
+  }
+}
