@@ -7,7 +7,10 @@ export const MONITOR_ROUTING_KEYS = {
   MonitorDeleted: "monitor.deleted",
 } as const;
 
-export function monitorCreatedOutbox(monitor: Monitor): OutboxMessage {
+export function monitorCreatedOutbox(
+  monitor: Monitor,
+  correlationId?: string,
+): OutboxMessage {
   const eventId = randomUUID();
   const occurredAt = new Date().toISOString();
   return {
@@ -22,6 +25,7 @@ export function monitorCreatedOutbox(monitor: Monitor): OutboxMessage {
       type: "MonitorCreated",
       version: 1,
       occurredAt,
+      ...(correlationId ? { correlationId } : {}),
       data: {
         monitorId: monitor.id,
         name: monitor.name,
@@ -32,7 +36,10 @@ export function monitorCreatedOutbox(monitor: Monitor): OutboxMessage {
   };
 }
 
-export function monitorDeletedOutbox(monitorId: string): OutboxMessage {
+export function monitorDeletedOutbox(
+  monitorId: string,
+  correlationId?: string,
+): OutboxMessage {
   const eventId = randomUUID();
   const occurredAt = new Date().toISOString();
   return {
@@ -47,6 +54,7 @@ export function monitorDeletedOutbox(monitorId: string): OutboxMessage {
       type: "MonitorDeleted",
       version: 1,
       occurredAt,
+      ...(correlationId ? { correlationId } : {}),
       data: { monitorId },
     },
   };

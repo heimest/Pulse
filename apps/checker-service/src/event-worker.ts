@@ -29,6 +29,7 @@ export interface EventWorker {
 interface Envelope {
   eventId?: string;
   type?: string;
+  correlationId?: string;
   data?: Record<string, unknown>;
 }
 
@@ -108,7 +109,11 @@ export function createEventWorker(
             registry.upsert(monitor);
             processed.add(envelope.eventId);
             log.info(
-              { monitorId: monitor.id },
+              {
+                monitorId: monitor.id,
+                eventId: envelope.eventId,
+                correlationId: envelope.correlationId,
+              },
               "monitor registered from event",
             );
             return "ack";
@@ -121,7 +126,14 @@ export function createEventWorker(
             }
             registry.remove(monitorId);
             processed.add(envelope.eventId);
-            log.info({ monitorId }, "monitor removed from event");
+            log.info(
+              {
+                monitorId,
+                eventId: envelope.eventId,
+                correlationId: envelope.correlationId,
+              },
+              "monitor removed from event",
+            );
             return "ack";
           }
 
@@ -133,7 +145,11 @@ export function createEventWorker(
             }
             try {
               const checkPayload = await httpChecker.check(url);
-              await publisher!.report(monitorId, checkPayload);
+              await publisher!.report(
+                monitorId,
+                checkPayload,
+                envelope.correlationId,
+              );
               processed.add(envelope.eventId);
               return "ack";
             } catch (error) {

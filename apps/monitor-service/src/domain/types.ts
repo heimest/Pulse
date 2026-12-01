@@ -33,11 +33,15 @@ export interface CreateCheckInput {
   errorMessage?: string | null;
 }
 
+export interface WriteMeta {
+  correlationId?: string;
+}
+
 export interface MonitorStore extends OutboxWriter {
   listMonitors(): Promise<Monitor[]>;
   getMonitor(id: string): Promise<Monitor | null>;
-  createMonitor(input: CreateMonitorInput): Promise<Monitor>;
-  deleteMonitor(id: string): Promise<boolean>;
+  createMonitor(input: CreateMonitorInput, meta?: WriteMeta): Promise<Monitor>;
+  deleteMonitor(id: string, meta?: WriteMeta): Promise<boolean>;
   listChecks(monitorId: string, limit?: number): Promise<CheckResult[]>;
   addCheck(
     monitorId: string,
