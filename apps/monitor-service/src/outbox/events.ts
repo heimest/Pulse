@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
+import type { OutboxMessage } from "@pulse/outbox";
 import type { Monitor } from "../domain/types.js";
-import type { OutboxMessage } from "./types.js";
 
 export const MONITOR_ROUTING_KEYS = {
   MonitorCreated: "monitor.created",
@@ -10,7 +10,7 @@ export const MONITOR_ROUTING_KEYS = {
 export function monitorCreatedOutbox(
   monitor: Monitor,
   correlationId?: string,
-): OutboxMessage {
+): Omit<OutboxMessage, "attempts" | "lastError"> {
   const eventId = randomUUID();
   const occurredAt = new Date().toISOString();
   return {
@@ -18,6 +18,7 @@ export function monitorCreatedOutbox(
     aggregateType: "monitor",
     aggregateId: monitor.id,
     eventType: "MonitorCreated",
+    eventVersion: 1,
     routingKey: MONITOR_ROUTING_KEYS.MonitorCreated,
     createdAt: occurredAt,
     payload: {
@@ -39,7 +40,7 @@ export function monitorCreatedOutbox(
 export function monitorDeletedOutbox(
   monitorId: string,
   correlationId?: string,
-): OutboxMessage {
+): Omit<OutboxMessage, "attempts" | "lastError"> {
   const eventId = randomUUID();
   const occurredAt = new Date().toISOString();
   return {
@@ -47,6 +48,7 @@ export function monitorDeletedOutbox(
     aggregateType: "monitor",
     aggregateId: monitorId,
     eventType: "MonitorDeleted",
+    eventVersion: 1,
     routingKey: MONITOR_ROUTING_KEYS.MonitorDeleted,
     createdAt: occurredAt,
     payload: {

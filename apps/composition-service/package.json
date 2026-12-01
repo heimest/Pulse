@@ -11,7 +11,8 @@
   "dependencies": {
     "fastify": "^5.8.0",
     "graphql": "^16.11.0",
-    "mercurius": "^16.5.0"
+    "mercurius": "^16.5.0",
+    "@pulse/messaging": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

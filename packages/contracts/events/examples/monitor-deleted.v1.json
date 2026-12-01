@@ -1,0 +1,10 @@
+{
+  "eventId": "4c1f0f8a-2f3a-4b5c-9d6e-7a8b9c0d1e2f",
+  "type": "MonitorDeleted",
+  "version": 1,
+  "occurredAt": "2026-03-01T10:15:00.000Z",
+  "correlationId": "corr-delete-1",
+  "data": {
+    "monitorId": "11111111-1111-1111-1111-111111111111"
+  }
+}

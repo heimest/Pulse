@@ -1,23 +1,21 @@
-# Pulse coupling matrix (before event-driven path)
+# Pulse coupling matrix
 
-| Interaction                               | Temporal | Destination | Contract     | Data                           | Notes                             |
-| ----------------------------------------- | -------- | ----------- | ------------ | ------------------------------ | --------------------------------- |
-| UI / Composition → Monitor REST           | Yes      | Yes         | REST JSON    | Read model via API             | Legitimate sync for queries       |
-| Checker → Monitor `GET /monitors` (poll)  | Yes      | Yes         | REST JSON    | Relies on Monitor availability | Primary EDA target to relax       |
-| Checker → Monitor `POST .../checks`       | Yes      | Yes         | REST JSON    | Writes into Monitor store      | Can become `CheckCompleted` event |
-| Monitor → Checker gRPC (saga / on-demand) | Yes      | Yes         | Protobuf     | None shared                    | Keep for immediate check          |
-| Monitor Postgres ownership                | No       | No          | SQL internal | Monitor owns monitors/checks   | Remains authoritative write model |
+## Before the event-driven path
 
-## Target split
+| Interaction                               | Temporal | Destination | Contract     | Data                           | Notes                                            |
+| ----------------------------------------- | -------- | ----------- | ------------ | ------------------------------ | ------------------------------------------------ |
+| UI / Composition → Monitor REST           | Yes      | Yes         | REST JSON    | Read model via API             | Legitimate sync for queries                      |
+| Checker → Monitor `GET /monitors` (poll)  | Yes      | Yes         | REST JSON    | Relies on Monitor availability | Relaxed when RabbitMQ is on                      |
+| Checker → Monitor `POST .../checks`       | Yes      | Yes         | REST JSON    | Writes into Monitor store      | Replaced by `CheckCompleted` when RabbitMQ is on |
+| Monitor → Checker gRPC (saga / on-demand) | Yes      | Yes         | Protobuf     | None shared                    | Keep for immediate check                         |
+| Monitor Postgres ownership                | No       | No          | SQL internal | Monitor owns monitors/checks   | Remains authoritative write model                |
 
-**Stay synchronous**
+## After (target in this branch)
 
-- Create / delete / get monitors
-- Saga and gRPC check-once
-- GraphQL composition reads (until a local projection exists)
-
-**Move toward events**
-
-- Monitor lifecycle facts (`MonitorCreated`, `MonitorDeleted`)
-- Check work and results (`CheckRequested`, `CheckCompleted`)
-- Downstream fan-out without Checker polling Monitor
+| Interaction                            | Style            | Notes                                                 |
+| -------------------------------------- | ---------------- | ----------------------------------------------------- |
+| Monitor lifecycle → Checker            | Async events     | Outbox → `pulse.events` → `pulse.checker.work`        |
+| Checker results → Monitor              | Async events     | Checker outbox → `check.completed` → Monitor consumer |
+| Facts → Composition                    | Async projection | `pulse.composition.projections` local read model      |
+| Create / get / saga / GraphQL fallback | Sync             | Immediate answers stay HTTP/gRPC                      |
+| Optional Kafka dual-publish            | Retained log     | Same envelopes when `KAFKA_BROKERS` is set            |

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { createMemoryOutboxStore, type OutboxStore } from "@pulse/outbox";
 import {
   monitorCreatedOutbox,
   monitorDeletedOutbox,
 } from "../outbox/events.js";
-import type { OutboxMessage } from "../outbox/types.js";
 import type {
   CheckResult,
   CreateCheckInput,
@@ -15,10 +15,12 @@ import type {
 const DEFAULT_INTERVAL_SECONDS = 30;
 const DEFAULT_CHECK_LIMIT = 50;
 
-export function createMemoryStore(): MonitorStore {
+export function createMemoryStore(
+  outbox: OutboxStore = createMemoryOutboxStore(),
+): MonitorStore {
   const monitors = new Map<string, Monitor>();
   const checks = new Map<string, CheckResult[]>();
-  const outbox: Array<OutboxMessage & { publishedAt: string | null }> = [];
+  const bySourceEvent = new Map<string, CheckResult>();
 
   return {
     async listMonitors() {
@@ -41,8 +43,7 @@ export function createMemoryStore(): MonitorStore {
       };
       monitors.set(monitor.id, monitor);
       checks.set(monitor.id, []);
-      const message = monitorCreatedOutbox(monitor, meta?.correlationId);
-      outbox.push({ ...message, publishedAt: null });
+      await outbox.enqueue(monitorCreatedOutbox(monitor, meta?.correlationId));
       return monitor;
     },
 
@@ -50,8 +51,7 @@ export function createMemoryStore(): MonitorStore {
       const removed = monitors.delete(id);
       checks.delete(id);
       if (removed) {
-        const message = monitorDeletedOutbox(id, meta?.correlationId);
-        outbox.push({ ...message, publishedAt: null });
+        await outbox.enqueue(monitorDeletedOutbox(id, meta?.correlationId));
       }
       return removed;
     },
@@ -67,6 +67,9 @@ export function createMemoryStore(): MonitorStore {
       if (!monitors.has(monitorId)) {
         return null;
       }
+      if (input.sourceEventId && bySourceEvent.has(input.sourceEventId)) {
+        return bySourceEvent.get(input.sourceEventId)!;
+      }
       const check: CheckResult = {
         id: randomUUID(),
         monitorId,
@@ -75,39 +78,14 @@ export function createMemoryStore(): MonitorStore {
         responseTimeMs: input.responseTimeMs ?? null,
         checkedAt: new Date().toISOString(),
         errorMessage: input.errorMessage ?? null,
+        sourceEventId: input.sourceEventId ?? null,
       };
       const existing = checks.get(monitorId) ?? [];
       checks.set(monitorId, [check, ...existing]);
-      return check;
-    },
-
-    async enqueueOutbox(message) {
-      outbox.push({ ...message, publishedAt: null });
-    },
-
-    async listUnpublishedOutbox(limit) {
-      return outbox
-        .filter((entry) => entry.publishedAt === null)
-        .slice(0, limit)
-        .map((entry) => ({
-          id: entry.id,
-          aggregateType: entry.aggregateType,
-          aggregateId: entry.aggregateId,
-          eventType: entry.eventType,
-          routingKey: entry.routingKey,
-          payload: entry.payload,
-          createdAt: entry.createdAt,
-        }));
-    },
-
-    async markOutboxPublished(ids) {
-      const idSet = new Set(ids);
-      const publishedAt = new Date().toISOString();
-      for (const entry of outbox) {
-        if (idSet.has(entry.id) && entry.publishedAt === null) {
-          entry.publishedAt = publishedAt;
-        }
+      if (check.sourceEventId) {
+        bySourceEvent.set(check.sourceEventId, check);
       }
+      return check;
     },
 
     async ready() {
@@ -117,7 +95,7 @@ export function createMemoryStore(): MonitorStore {
     async close() {
       monitors.clear();
       checks.clear();
-      outbox.length = 0;
+      bySourceEvent.clear();
     },
   };
 }

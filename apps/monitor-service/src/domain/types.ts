@@ -1,5 +1,3 @@
-import type { OutboxWriter } from "../outbox/types.js";
-
 export type MonitorStatus = "UP" | "DOWN" | "UNKNOWN";
 
 export interface Monitor {
@@ -18,6 +16,7 @@ export interface CheckResult {
   responseTimeMs: number | null;
   checkedAt: string;
   errorMessage: string | null;
+  sourceEventId?: string | null;
 }
 
 export interface CreateMonitorInput {
@@ -31,13 +30,14 @@ export interface CreateCheckInput {
   httpStatusCode?: number | null;
   responseTimeMs?: number | null;
   errorMessage?: string | null;
+  sourceEventId?: string | null;
 }
 
 export interface WriteMeta {
   correlationId?: string;
 }
 
-export interface MonitorStore extends OutboxWriter {
+export interface MonitorStore {
   listMonitors(): Promise<Monitor[]>;
   getMonitor(id: string): Promise<Monitor | null>;
   createMonitor(input: CreateMonitorInput, meta?: WriteMeta): Promise<Monitor>;

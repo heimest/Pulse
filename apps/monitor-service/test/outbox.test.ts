@@ -1,8 +1,10 @@
 import { expect, test } from "vitest";
+import { createMemoryOutboxStore } from "@pulse/outbox";
 import { createMemoryStore } from "../src/store/memory.js";
 
 test("create and delete enqueue unpublished outbox events", async () => {
-  const store = createMemoryStore();
+  const outbox = createMemoryOutboxStore();
+  const store = createMemoryStore(outbox);
 
   const monitor = await store.createMonitor(
     {
@@ -12,12 +14,13 @@ test("create and delete enqueue unpublished outbox events", async () => {
     { correlationId: "corr-1" },
   );
 
-  let pending = await store.listUnpublishedOutbox(10);
+  let pending = await outbox.claimUnpublished(10);
   expect(pending).toHaveLength(1);
   expect(pending[0]).toMatchObject({
     eventType: "MonitorCreated",
     routingKey: "monitor.created",
     aggregateId: monitor.id,
+    eventVersion: 1,
   });
   expect(pending[0]?.payload).toMatchObject({
     type: "MonitorCreated",
@@ -30,12 +33,12 @@ test("create and delete enqueue unpublished outbox events", async () => {
     },
   });
 
-  await store.markOutboxPublished([pending[0]!.id]);
-  pending = await store.listUnpublishedOutbox(10);
+  await outbox.markPublished([pending[0]!.id]);
+  pending = await outbox.claimUnpublished(10);
   expect(pending).toHaveLength(0);
 
   await store.deleteMonitor(monitor.id);
-  pending = await store.listUnpublishedOutbox(10);
+  pending = await outbox.claimUnpublished(10);
   expect(pending).toHaveLength(1);
   expect(pending[0]).toMatchObject({
     eventType: "MonitorDeleted",

@@ -14,6 +14,8 @@ echo "Deleting optional policies and workloads..."
 kubectl delete -f "${K8S_DIR}/circuit-breaker.yaml" --ignore-not-found
 kubectl delete -f "${K8S_DIR}/enforce-mtls.yaml" --ignore-not-found
 kubectl delete -f "${K8S_DIR}/microservices.yaml" --ignore-not-found
+kubectl delete -f "${K8S_DIR}/kafka.yaml" --ignore-not-found
+kubectl delete -f "${K8S_DIR}/rabbitmq.yaml" --ignore-not-found
 kubectl delete -f "${K8S_DIR}/infrastructure.yaml" --ignore-not-found
 kubectl delete -f "${K8S_DIR}/secret.yaml" --ignore-not-found
 kubectl delete -f "${K8S_DIR}/configmap.yaml" --ignore-not-found

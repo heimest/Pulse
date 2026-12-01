@@ -187,15 +187,24 @@ importers:
       '@grpc/proto-loader':
         specifier: ^0.8.0
         version: 0.8.1
+      '@pulse/kafka-bridge':
+        specifier: workspace:*
+        version: link:../../packages/kafka-bridge
       '@pulse/messaging':
         specifier: workspace:*
         version: link:../../packages/messaging
+      '@pulse/outbox':
+        specifier: workspace:*
+        version: link:../../packages/outbox
       amqplib:
         specifier: ^0.10.8
         version: 0.10.9
       fastify:
         specifier: ^5.8.0
         version: 5.12.8
+      pg:
+        specifier: ^8.16.3
+        version: 8.23.1
     devDependencies:
       '@types/amqplib':
         specifier: ^0.10.7
@@ -203,6 +212,9 @@ importers:
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.2
+      '@types/pg':
+        specifier: ^8.15.5
+        version: 8.23.1
       tsx:
         specifier: ^4.20.5
         version: 4.23.15
@@ -215,6 +227,9 @@ importers:
 
   apps/composition-service:
     dependencies:
+      '@pulse/messaging':
+        specifier: workspace:*
+        version: link:../../packages/messaging
       fastify:
         specifier: ^5.8.0
         version: 5.12.8
@@ -277,9 +292,15 @@ importers:
       '@grpc/proto-loader':
         specifier: ^0.8.0
         version: 0.8.1
+      '@pulse/kafka-bridge':
+        specifier: workspace:*
+        version: link:../../packages/kafka-bridge
       '@pulse/messaging':
         specifier: workspace:*
         version: link:../../packages/messaging
+      '@pulse/outbox':
+        specifier: workspace:*
+        version: link:../../packages/outbox
       fastify:
         specifier: ^5.8.0
         version: 5.12.8
@@ -305,6 +326,22 @@ importers:
 
   packages/contracts: {}
 
+  packages/kafka-bridge:
+    dependencies:
+      kafkajs:
+        specifier: ^2.2.4
+        version: 2.2.4
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.12(@types/node@24.19.2)(vite@7.3.8(@types/node@24.19.2)(lightningcss@1.33.0)(tsx@4.23.15))
+
   packages/messaging:
     dependencies:
       amqplib:
@@ -317,6 +354,25 @@ importers:
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.2
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.12(@types/node@24.19.2)(vite@7.3.8(@types/node@24.19.2)(lightningcss@1.33.0)(tsx@4.23.15))
+
+  packages/outbox:
+    dependencies:
+      pg:
+        specifier: ^8.16.3
+        version: 8.23.1
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      '@types/pg':
+        specifier: ^8.15.5
+        version: 8.23.1
       typescript:
         specifier: ~5.9.0
         version: 5.9.3
@@ -1450,6 +1506,10 @@ packages:
     resolution: {integrity: sha512-XmOWe7eyHYH14cLdVPoyg+GOH3rYX++KpzrylJwSW98t3Nk+U8XOl8FWKOgwtzdb8lXGf6zYwDUzeHMWfxasyg==}
     engines: {node: '>=6'}
     hasBin: true
+
+  kafkajs@2.2.4:
+    resolution: {integrity: sha512-j/YeapB1vfPT2iOIUn/vxdyKEuhuY2PxMBvf5JWux6iSaukAccrMtXEY/Lb7OvavDhOWME589bpLrEdnVHjfjA==}
+    engines: {node: '>=14.0.0'}
 
   keyv@4.5.4:
     resolution: {integrity: sha512-oxVHkHR/EJf2CNXnWxRLW6mg7JyCCUcG0DtEGmL2ctUo1PNTin1PUil+r/+4r5MpVgC/fn1kjsx7mjSujKqIpw==}
@@ -3215,6 +3275,8 @@ snapshots:
   json-stable-stringify-without-jsonify@1.0.1: {}
 
   json5@2.2.3: {}
+
+  kafkajs@2.2.4: {}
 
   keyv@4.5.4:
     dependencies:

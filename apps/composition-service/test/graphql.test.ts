@@ -43,7 +43,7 @@ beforeEach(async () => {
     }),
   );
 
-  app = buildApp({ monitorServiceUrl: "http://monitor.test" });
+  ({ app } = buildApp({ monitorServiceUrl: "http://monitor.test" }));
   await app.ready();
 });
 

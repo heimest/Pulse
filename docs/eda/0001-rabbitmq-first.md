@@ -16,17 +16,22 @@ the primary broker. Pulse has no Redis Lists path today.
 Adopt **RabbitMQ** as the primary message broker for Pulse integration events.
 
 Keep HTTP and gRPC for interactions that need an immediate answer (create
-monitor, on-demand check, GraphQL/UI reads).
+monitor, on-demand check, GraphQL/UI reads while the projection is empty).
 
 Skip a Redis Lists transport in Pulse. The course baseline remains available in
-the rental case study; Pulse applies the same delivery concepts on RabbitMQ.
+the rental case study; Pulse applies the same delivery concepts on RabbitMQ
+(delayed retry, DLQ, confirms, outbox, idempotence).
+
+Optional Kafka dual-publish (`KAFKA_BROKERS` / Compose profile `kafka`) supports
+retained-log replay comparisons without replacing the live queue path.
 
 ## Consequences
 
-- Compose and local docs gain a RabbitMQ service.
+- Compose and Kubernetes gain RabbitMQ; docs live under `docs/eda/`.
 - Integration events are versioned contracts under `packages/contracts`.
-- Publication uses a transactional outbox in Postgres when Monitor persists
-  state.
+- Monitor and Checker publish through a transactional Postgres outbox + relay.
 - Consumers acknowledge after a local business commit and stay idempotent.
-- Polling remains available when `RABBITMQ_URL` is unset so existing demos and
-  CI smoke keep working.
+- Composition builds a local projection from events (CQRS light) with REST
+  fallback while empty/partial.
+- Polling remains available when `RABBITMQ_URL` is unset so existing demos keep
+  working.
