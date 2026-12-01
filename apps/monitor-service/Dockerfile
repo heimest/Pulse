@@ -8,17 +8,20 @@ COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/messaging/package.json packages/messaging/package.json
 COPY packages/outbox/package.json packages/outbox/package.json
 COPY packages/kafka-bridge/package.json packages/kafka-bridge/package.json
+COPY packages/redis/package.json packages/redis/package.json
 COPY apps/monitor-service/package.json apps/monitor-service/package.json
 RUN pnpm install --frozen-lockfile
 COPY packages/contracts/proto packages/contracts/proto
 COPY packages/messaging packages/messaging
 COPY packages/outbox packages/outbox
 COPY packages/kafka-bridge packages/kafka-bridge
+COPY packages/redis packages/redis
 COPY apps/monitor-service/tsconfig.json apps/monitor-service/tsconfig.json
 COPY apps/monitor-service/src apps/monitor-service/src
 RUN pnpm --filter @pulse/messaging build \
     && pnpm --filter @pulse/outbox build \
     && pnpm --filter @pulse/kafka-bridge build \
+    && pnpm --filter @pulse/redis build \
     && pnpm --filter @pulse/monitor-service build \
     && pnpm --filter @pulse/monitor-service --prod deploy --legacy /out \
     && cp packages/contracts/proto/pulse.proto /out/pulse.proto

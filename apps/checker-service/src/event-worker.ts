@@ -10,12 +10,22 @@ import {
 import type { OutboxStore } from "@pulse/outbox";
 import type { Pool } from "pg";
 import {
+  createLatencyLeaderboard,
+  connectRedis,
+  type LatencyLeaderboard,
+  type PulseRedis,
+} from "@pulse/redis";
+import {
   createOutboxResultPublisher,
   type ResultPublisher,
 } from "./result-publisher.js";
 import { createCheckRunner, type CheckRunner } from "./runner.js";
 import type { HttpChecker, Monitor, MonitorClient } from "./types.js";
-import { createWorkRegistry, type WorkRegistry } from "./work-registry.js";
+import {
+  createRedisBackedWorkRegistry,
+  createWorkRegistry,
+  type WorkRegistry,
+} from "./work-registry.js";
 
 type WorkerLog = {
   info: (obj: unknown, msg?: string) => void;
@@ -63,12 +73,15 @@ export function createEventWorker(
   pollIntervalMs: number,
   outbox: OutboxStore,
   pool?: Pool,
+  redisUrl?: string,
 ): EventWorker {
-  const registry = createWorkRegistry();
+  let registry: WorkRegistry = createWorkRegistry();
   let processed: ProcessedEventStore = createProcessedEventSet();
   let messaging: MessagingConnection | undefined;
   let publisher: ResultPublisher | undefined;
   let runner: CheckRunner | undefined;
+  let redis: PulseRedis | undefined;
+  let latencyBoard: LatencyLeaderboard | undefined;
 
   const registryClient: MonitorClient = {
     async listMonitors() {
@@ -79,11 +92,21 @@ export function createEventWorker(
         throw new Error("result publisher is not ready");
       }
       await publisher.report(monitorId, payload);
+      await registry.markChecked?.(monitorId);
+      if (
+        latencyBoard &&
+        typeof payload.responseTimeMs === "number" &&
+        Number.isFinite(payload.responseTimeMs)
+      ) {
+        await latencyBoard.record(monitorId, payload.responseTimeMs);
+      }
     },
   };
 
   return {
-    registry,
+    get registry() {
+      return registry;
+    },
     get runner() {
       if (!runner) {
         throw new Error("event worker runner is not started");
@@ -96,6 +119,12 @@ export function createEventWorker(
           pool,
           "checker-work",
         );
+      }
+      if (redisUrl) {
+        redis = await connectRedis(redisUrl);
+        registry = createRedisBackedWorkRegistry(redis.client);
+        latencyBoard = createLatencyLeaderboard(redis.client);
+        log.info("checker work registry backed by Redis");
       }
       messaging = await connectMessaging(rabbitmqUrl, { prefetch: 10 });
       publisher = createOutboxResultPublisher(outbox);
@@ -118,7 +147,7 @@ export function createEventWorker(
             if (!monitor) {
               return "dead";
             }
-            registry.upsert(monitor);
+            await registry.upsert(monitor);
             await processed.add(envelope.eventId);
             log.info(
               {
@@ -136,7 +165,8 @@ export function createEventWorker(
             if (typeof monitorId !== "string") {
               return "dead";
             }
-            registry.remove(monitorId);
+            await registry.remove(monitorId);
+            await latencyBoard?.remove(monitorId);
             await processed.add(envelope.eventId);
             log.info(
               {
@@ -162,6 +192,16 @@ export function createEventWorker(
                 checkPayload,
                 envelope.correlationId,
               );
+              await registry.markChecked?.(monitorId);
+              if (
+                latencyBoard &&
+                typeof checkPayload.responseTimeMs === "number"
+              ) {
+                await latencyBoard.record(
+                  monitorId,
+                  checkPayload.responseTimeMs,
+                );
+              }
               await processed.add(envelope.eventId);
               return "ack";
             } catch (error) {
@@ -177,13 +217,20 @@ export function createEventWorker(
       );
 
       runner.start(pollIntervalMs);
-      log.info({ pollIntervalMs }, "event-driven checker started");
+      log.info(
+        { pollIntervalMs, redis: Boolean(redisUrl) },
+        "event-driven checker started",
+      );
     },
     async stop() {
       runner?.stop();
       if (messaging) {
         await messaging.close();
         messaging = undefined;
+      }
+      if (redis) {
+        await redis.close();
+        redis = undefined;
       }
     },
   };

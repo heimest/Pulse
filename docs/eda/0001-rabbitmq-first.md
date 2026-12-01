@@ -25,6 +25,10 @@ the rental case study; Pulse applies the same delivery concepts on RabbitMQ
 Optional Kafka dual-publish (`KAFKA_BROKERS` / Compose profile `kafka`) supports
 retained-log replay comparisons without replacing the live queue path.
 
+Redis may still be introduced for NoSQL cache/coordination (see
+`docs/nosql/0002-redis-cache-coordination.md`). That path must not use Redis
+Lists as the integration-event transport.
+
 ## Consequences
 
 - Compose and Kubernetes gain RabbitMQ; docs live under `docs/eda/`.
@@ -35,3 +39,5 @@ retained-log replay comparisons without replacing the live queue path.
   fallback while empty/partial.
 - Polling remains available when `RABBITMQ_URL` is unset so existing demos keep
   working.
+- Redis, when present, stays beside RabbitMQ (rate limits, shared ephemeral
+  state, structure practice) and never replaces the broker.

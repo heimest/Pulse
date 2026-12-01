@@ -1,6 +1,8 @@
 import type { FastifyInstance } from "fastify";
+import type { FixedWindowRateLimiter } from "@pulse/redis";
 import type { CreateCheckInput, MonitorStore } from "../domain/types.js";
 import { resolveCorrelationId } from "../http/correlation.js";
+import { enforceRateLimit } from "../http/rate-limit.js";
 
 interface CreateMonitorBody {
   name?: unknown;
@@ -43,10 +45,14 @@ function parseIntervalSeconds(value: unknown): number | undefined | null {
 export function registerMonitorRoutes(
   app: FastifyInstance,
   store: MonitorStore,
+  rateLimiter?: FixedWindowRateLimiter,
 ): void {
   app.get("/monitors", async () => store.listMonitors());
 
   app.post<{ Body: CreateMonitorBody }>("/monitors", async (request, reply) => {
+    if (!(await enforceRateLimit(rateLimiter, request, reply))) {
+      return;
+    }
     const { name, url, intervalSeconds } = request.body ?? {};
     const parsedInterval = parseIntervalSeconds(intervalSeconds);
 

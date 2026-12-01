@@ -27,7 +27,7 @@ pnpm --filter @pulse/monitor-service start
 
 Santé : `curl -fsS http://127.0.0.1:3000/health` → `{"status":"ok"}`.
 
-### Stack Docker Compose (Postgres + RabbitMQ + services)
+### Stack Docker Compose (Postgres + RabbitMQ + Redis + services)
 
 ```bash
 docker compose up --build
@@ -39,10 +39,15 @@ docker compose up --build
 - Postgres (hôte) : `postgres://pulse:pulse@127.0.0.1:5433/pulse`
 - RabbitMQ AMQP : `amqp://guest:guest@127.0.0.1:5672`
 - RabbitMQ UI : `http://127.0.0.1:15672` (guest/guest)
+- Redis : `redis://127.0.0.1:6379` (AOF, cache/coordination NoSQL)
 
 Avec `RABBITMQ_URL` (défaut Compose) : Monitor publie via outbox, Checker
 consomme les faits et republie `CheckCompleted`, Composition projette une vue
 locale. Sans `RABBITMQ_URL`, le Checker garde le polling REST.
+
+Avec `REDIS_URL` (défaut Compose) : rate-limit Monitor (String+TTL), registre
+Checker partagé (Hash/Set/ZSet), miroir de projection Composition
+(Hash/Set/List). Redis ne remplace pas RabbitMQ comme bus d’événements.
 
 Smoke événementiel : `./scripts/eda-smoke.sh`
 
@@ -52,7 +57,8 @@ Kafka optionnel (retained log) :
 KAFKA_BROKERS=kafka:9092 docker compose --profile kafka up --build
 ```
 
-Voir `docs/eda/` (ADR, topology, outbox, guarantees, contracts, ops, Kafka).
+Voir plus bas **TP Event-Driven** / **TP NoSQL**, puis `docs/eda/` et
+`docs/nosql/`.
 
 ### Services Node locaux avec Postgres
 
@@ -230,6 +236,55 @@ Contrôle local :
 pnpm supply-chain-policy
 pnpm verify
 ```
+
+### TP Event-Driven — RabbitMQ (et Kafka optionnel)
+
+**Choix Pulse.** On prend **RabbitMQ** comme bus d’événements entre Monitor,
+Checker et Composition (exchange `pulse.events`, queues work / retry / DLQ,
+confirms, ack, prefetch). Les faits passent par un **outbox Postgres** + relay,
+avec idempotence côté conso. Composition tient une **projection locale** (CQRS
+léger) et retombe sur le REST Monitor si la vue est vide. Kafka est optionnel
+(`--profile kafka`) pour comparer un retained log, sans remplacer les queues
+live. Détails : `docs/eda/`.
+
+**Écarts avec le TP / case study rental.**
+
+| Cours (rental / slides) | Pulse |
+|---|---|
+| Baseline pédagogique = Redis Lists (`RPUSH`/`LPOP`, router) | **Pas** de transport Redis Lists — on saute directement au broker cible |
+| Démo Spring + une List | Node/Fastify + `@pulse/messaging` / `@pulse/outbox` |
+| Domaine locations / assurance | Domaine monitoring (MonitorCreated, CheckCompleted, …) |
+| Kafka parfois hors parcours principal | Profil Compose/K8s optionnel pour la comparaison retained log |
+
+On garde les **concepts** du cours (at-least-once, retry/DLQ, outbox,
+idempotence, fan-out, projection) sur RabbitMQ plutôt que de reconstruire un
+broker autour de Lists.
+
+### TP NoSQL — Redis
+
+**Choix Pulse.** Redis sert au **cache / coordination / structures NoSQL**, pas
+au messaging. Activé via `REDIS_URL` (Compose + K8s). Package `@pulse/redis`.
+AOF + `maxmemory` LRU. Détails : `docs/nosql/`.
+
+| Structure | Usage Pulse |
+|---|---|
+| String | Rate-limit Monitor (`INCR` + TTL) |
+| Hash | Docs moniteur (Checker / Composition) |
+| Set | Index d’ids actifs |
+| Sorted Set | Last-check + leaderboard latence |
+| List | Buffer des checks récents (`LPUSH` + `LTRIM`) — données ordonnées, **pas** une file de travail EDA |
+
+**Écarts avec le TP NoSQL.**
+
+| Cours | Pulse |
+|---|---|
+| Lists = file d’événements + router Python | Lists = anneau de checks uniquement ; le bus reste RabbitMQ |
+| Lab CLI / Spring rental-producer | Helpers TypeScript branchés sur Monitor / Checker / Composition |
+| Assignment 08b+ (ready/processing, LMOVE, DLQ Lists…) | Déjà couvert côté EDA sur RabbitMQ — on ne le rejoue pas sur Redis |
+| Polyglotte SQL + Redis Lists + Mongo | Postgres (SoT/outbox) + Redis (éphémère) + RabbitMQ (événements) |
+
+Sans `REDIS_URL`, les services gardent le comportement mémoire (tests / démos
+légères). Sans `RABBITMQ_URL`, le Checker repasse en polling REST.
 
 ## 1. Présentation du projet
 

@@ -16,6 +16,7 @@
     "fastify": "^5.8.0",
     "@pulse/kafka-bridge": "workspace:*",
     "@pulse/outbox": "workspace:*",
+    "@pulse/redis": "workspace:*",
     "pg": "^8.16.3"
   },
   "devDependencies": {

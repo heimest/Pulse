@@ -28,6 +28,28 @@ services:
     volumes:
       - pulse_rabbitmq_data:/var/lib/rabbitmq
 
+  redis:
+    image: redis:7.4-alpine
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--maxmemory",
+        "256mb",
+        "--maxmemory-policy",
+        "allkeys-lru",
+      ]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - pulse_redis_data:/data
+
   kafka:
     profiles: ["kafka"]
     image: apache/kafka:3.8.1
@@ -64,6 +86,7 @@ services:
       DATABASE_URL: postgres://pulse:pulse@postgres:5432/pulse
       CHECKER_GRPC_URL: checker-service:50051
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
       KAFKA_BROKERS: ${KAFKA_BROKERS:-}
     ports:
       - "3000:3000"
@@ -71,6 +94,8 @@ services:
       postgres:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       checker-service:
         condition: service_started
@@ -86,6 +111,7 @@ services:
       DATABASE_URL: postgres://pulse:pulse@postgres:5432/pulse
       CHECK_INTERVAL_MS: "30000"
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
       KAFKA_BROKERS: ${KAFKA_BROKERS:-}
     ports:
       - "3001:3001"
@@ -94,6 +120,8 @@ services:
       postgres:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      redis:
         condition: service_healthy
 
   composition-service:
@@ -104,10 +132,13 @@ services:
       PORT: "3002"
       MONITOR_SERVICE_URL: http://monitor-service:3000
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
     ports:
       - "3002:3002"
     depends_on:
       rabbitmq:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       monitor-service:
         condition: service_started
@@ -125,3 +156,4 @@ services:
 volumes:
   pulse_pg_data:
   pulse_rabbitmq_data:
+  pulse_redis_data:

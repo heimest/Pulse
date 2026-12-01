@@ -21,11 +21,17 @@ kubectl apply -f "${K8S_DIR}/infrastructure.yaml"
 echo "Applying RabbitMQ..."
 kubectl apply -f "${K8S_DIR}/rabbitmq.yaml"
 
+echo "Applying Redis..."
+kubectl apply -f "${K8S_DIR}/redis.yaml"
+
 echo "Waiting for Postgres to become ready..."
 kubectl wait --for=condition=available --timeout=180s deployment/postgres
 
 echo "Waiting for RabbitMQ to become ready..."
 kubectl wait --for=condition=available --timeout=180s deployment/rabbitmq
+
+echo "Waiting for Redis to become ready..."
+kubectl wait --for=condition=available --timeout=180s deployment/redis
 
 echo "Applying microservices (Deployments, Services, VirtualServices)..."
 kubectl apply -f "${K8S_DIR}/microservices.yaml"

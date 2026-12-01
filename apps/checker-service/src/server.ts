@@ -19,6 +19,7 @@ const monitorServiceUrl =
 const rabbitmqUrl = process.env.RABBITMQ_URL;
 const databaseUrl = process.env.DATABASE_URL;
 const kafkaBrokers = process.env.KAFKA_BROKERS;
+const redisUrl = process.env.REDIS_URL;
 
 const httpChecker = createHttpChecker();
 const deps: CheckerDependencies = {};
@@ -40,6 +41,7 @@ const eventWorker = rabbitmqUrl
       pollIntervalMs,
       outbox,
       pool,
+      redisUrl,
     )
   : undefined;
 
@@ -68,6 +70,7 @@ app.get("/metrics/eda", async () => {
     outbox: stats,
     mode: eventWorker ? "rabbitmq" : "poll",
     kafkaDualPublish: Boolean(kafkaBrokers),
+    redis: Boolean(redisUrl),
   };
 });
 
@@ -121,6 +124,7 @@ try {
       grpcPort,
       mode: eventWorker ? "rabbitmq" : "poll",
       kafkaDualPublish: Boolean(kafkaBrokers),
+      redis: Boolean(redisUrl),
     },
     "checker service started",
   );
