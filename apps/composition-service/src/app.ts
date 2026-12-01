@@ -9,6 +9,7 @@ import { typeDefs } from "./schema.js";
 export interface BuildAppOptions {
   monitorServiceUrl?: string;
   projection?: ReturnType<typeof createLocalProjection>;
+  redisEnabled?: boolean;
 }
 
 export function buildApp(options: BuildAppOptions = {}) {
@@ -29,6 +30,7 @@ export function buildApp(options: BuildAppOptions = {}) {
     projection: {
       freshness: projection.freshness(),
       ...projection.stats(),
+      redisMirror: Boolean(options.redisEnabled),
     },
   }));
 

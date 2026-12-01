@@ -1,6 +1,8 @@
 import type { FastifyInstance } from "fastify";
+import type { FixedWindowRateLimiter } from "@pulse/redis";
 import type { MonitorStore } from "../domain/types.js";
 import type { CheckGrpcClient } from "../grpc/check-client.js";
+import { enforceRateLimit } from "../http/rate-limit.js";
 import { runCreateMonitorSaga } from "../saga/create-monitor-saga.js";
 
 interface CreateMonitorBody {
@@ -36,10 +38,14 @@ export function registerSagaRoutes(
   app: FastifyInstance,
   store: MonitorStore,
   checker: CheckGrpcClient,
+  rateLimiter?: FixedWindowRateLimiter,
 ): void {
   app.post<{ Body: CreateMonitorBody }>(
     "/monitors/saga",
     async (request, reply) => {
+      if (!(await enforceRateLimit(rateLimiter, request, reply))) {
+        return;
+      }
       const { name, url, intervalSeconds } = request.body ?? {};
       const parsedInterval = parseIntervalSeconds(intervalSeconds);
 

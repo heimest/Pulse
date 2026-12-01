@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import type { FixedWindowRateLimiter } from "@pulse/redis";
 import type { MonitorStore } from "./domain/types.js";
 import type { CheckGrpcClient } from "./grpc/check-client.js";
 import { registerMonitorRoutes } from "./routes/monitors.js";
@@ -8,6 +9,7 @@ import { createMemoryStore } from "./store/memory.js";
 export interface BuildAppOptions {
   store?: MonitorStore;
   checker?: CheckGrpcClient;
+  rateLimiter?: FixedWindowRateLimiter;
 }
 
 export function buildApp(options: BuildAppOptions = {}) {
@@ -30,9 +32,9 @@ export function buildApp(options: BuildAppOptions = {}) {
     }
   });
 
-  registerMonitorRoutes(app, store);
+  registerMonitorRoutes(app, store, options.rateLimiter);
   if (options.checker) {
-    registerSagaRoutes(app, store, options.checker);
+    registerSagaRoutes(app, store, options.checker, options.rateLimiter);
   }
 
   app.addHook("onClose", async () => {

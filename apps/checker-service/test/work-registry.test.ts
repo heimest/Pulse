@@ -1,18 +1,18 @@
 import { expect, test } from "vitest";
 import { createWorkRegistry } from "../src/work-registry.js";
 
-test("registry upserts and removes monitors", () => {
+test("registry upserts and removes monitors", async () => {
   const registry = createWorkRegistry();
-  registry.upsert({
+  await registry.upsert({
     id: "m1",
     name: "Example",
     url: "https://example.com",
     intervalSeconds: 30,
   });
 
-  expect(registry.list()).toHaveLength(1);
-  expect(registry.get("m1")?.url).toBe("https://example.com");
+  expect(await registry.list()).toHaveLength(1);
+  expect((await registry.get("m1"))?.url).toBe("https://example.com");
 
-  registry.remove("m1");
-  expect(registry.list()).toHaveLength(0);
+  await registry.remove("m1");
+  expect(await registry.list()).toHaveLength(0);
 });

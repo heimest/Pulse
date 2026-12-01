@@ -42,6 +42,8 @@ spec:
               value: checker-service.default.svc.cluster.local:50051
             - name: RABBITMQ_URL
               value: amqp://guest:guest@rabbitmq:5672
+            - name: REDIS_URL
+              value: redis://redis:6379
           livenessProbe:
             httpGet:
               path: /health/live
@@ -150,6 +152,8 @@ spec:
                   key: DATABASE_URL
             - name: RABBITMQ_URL
               value: amqp://guest:guest@rabbitmq:5672
+            - name: REDIS_URL
+              value: redis://redis:6379
           livenessProbe:
             httpGet:
               path: /health/live
@@ -250,6 +254,8 @@ spec:
               value: http://monitor-service.default.svc.cluster.local
             - name: RABBITMQ_URL
               value: amqp://guest:guest@rabbitmq:5672
+            - name: REDIS_URL
+              value: redis://redis:6379
           livenessProbe:
             httpGet:
               path: /health/live

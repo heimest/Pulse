@@ -1,5 +1,10 @@
 import { connectMessaging, publishJson } from "@pulse/messaging";
 import { createOutboxRelay } from "@pulse/outbox";
+import {
+  connectRedis,
+  createFixedWindowRateLimiter,
+  type PulseRedis,
+} from "@pulse/redis";
 import { buildApp } from "./app.js";
 import { createCheckGrpcClient } from "./grpc/check-client.js";
 import { createResultsConsumer } from "./messaging/results-consumer.js";
@@ -10,10 +15,26 @@ const port = Number(process.env.PORT ?? 3000);
 const checkerGrpcUrl = process.env.CHECKER_GRPC_URL ?? "127.0.0.1:50051";
 const rabbitmqUrl = process.env.RABBITMQ_URL;
 const kafkaBrokers = process.env.KAFKA_BROKERS;
+const redisUrl = process.env.REDIS_URL;
+const rateLimit = Number(process.env.MONITOR_RATE_LIMIT ?? 60);
+const rateWindowSeconds = Number(process.env.MONITOR_RATE_WINDOW_SECONDS ?? 60);
 
 const { store, outbox, closeOutbox } = await createStore();
 const checker = createCheckGrpcClient(checkerGrpcUrl);
-const app = buildApp({ store, checker });
+
+let redis: PulseRedis | undefined;
+const rateLimiter = redisUrl
+  ? await (async () => {
+      redis = await connectRedis(redisUrl);
+      return createFixedWindowRateLimiter(redis.client, {
+        bucket: "monitors",
+        limit: rateLimit,
+        windowSeconds: rateWindowSeconds,
+      });
+    })()
+  : undefined;
+
+const app = buildApp({ store, checker, rateLimiter });
 
 const pool = "pool" in store ? (store.pool as Pool) : undefined;
 let messagingClose: (() => Promise<void>) | undefined;
@@ -29,6 +50,10 @@ app.get("/metrics/eda", async () => {
     outbox: stats,
     mode: rabbitmqUrl ? "rabbitmq" : "sync-only",
     kafkaDualPublish: Boolean(kafkaBrokers),
+    redis: Boolean(redisUrl),
+    rateLimit: redisUrl
+      ? { limit: rateLimit, windowSeconds: rateWindowSeconds }
+      : null,
   };
 });
 
@@ -36,6 +61,7 @@ app.addHook("onClose", async () => {
   await resultsConsumer?.stop();
   relayStop?.();
   await messagingClose?.();
+  await redis?.close();
   await closeOutbox();
 });
 
@@ -74,6 +100,7 @@ try {
       outboxRelay: Boolean(rabbitmqUrl),
       resultsConsumer: Boolean(resultsConsumer),
       kafkaDualPublish: Boolean(kafkaBrokers),
+      redisRateLimit: Boolean(rateLimiter),
     },
     "monitor service started",
   );
@@ -82,6 +109,7 @@ try {
   await resultsConsumer?.stop();
   relayStop?.();
   await messagingClose?.();
+  await redis?.close();
   await closeOutbox();
   await store.close();
   checker.close();

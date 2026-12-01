@@ -32,7 +32,7 @@ jobs:
           node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @pulse/messaging --filter @pulse/outbox --filter @pulse/kafka-bridge build
+      - run: pnpm --filter @pulse/messaging --filter @pulse/outbox --filter @pulse/kafka-bridge --filter @pulse/redis build
       - run: pnpm --filter @pulse/checker-service test --reporter=default --reporter=junit --outputFile.junit=reports/vitest.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
