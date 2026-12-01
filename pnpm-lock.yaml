@@ -187,10 +187,19 @@ importers:
       '@grpc/proto-loader':
         specifier: ^0.8.0
         version: 0.8.1
+      '@pulse/messaging':
+        specifier: workspace:*
+        version: link:../../packages/messaging
+      amqplib:
+        specifier: ^0.10.8
+        version: 0.10.9
       fastify:
         specifier: ^5.8.0
         version: 5.12.8
     devDependencies:
+      '@types/amqplib':
+        specifier: ^0.10.7
+        version: 0.10.8
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.2

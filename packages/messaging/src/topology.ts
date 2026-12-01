@@ -30,7 +30,11 @@ export async function declarePulseTopology(channel: Channel): Promise<void> {
     channel,
     PULSE_QUEUES.checkerWork,
     PULSE_QUEUES.checkerWorkDlq,
-    [PULSE_ROUTING_KEYS.MonitorCreated, PULSE_ROUTING_KEYS.CheckRequested],
+    [
+      PULSE_ROUTING_KEYS.MonitorCreated,
+      PULSE_ROUTING_KEYS.MonitorDeleted,
+      PULSE_ROUTING_KEYS.CheckRequested,
+    ],
   );
   await assertWorkQueue(
     channel,

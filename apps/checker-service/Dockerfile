@@ -5,12 +5,16 @@ FROM base AS builder
 RUN npm install --global pnpm@12.11.2
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/messaging/package.json packages/messaging/package.json
 COPY apps/checker-service/package.json apps/checker-service/package.json
 RUN pnpm install --frozen-lockfile
 COPY packages/contracts/proto packages/contracts/proto
+COPY packages/messaging/tsconfig.json packages/messaging/tsconfig.json
+COPY packages/messaging/src packages/messaging/src
 COPY apps/checker-service/tsconfig.json apps/checker-service/tsconfig.json
 COPY apps/checker-service/src apps/checker-service/src
-RUN pnpm --filter @pulse/checker-service build \
+RUN pnpm --filter @pulse/messaging build \
+    && pnpm --filter @pulse/checker-service build \
     && pnpm --filter @pulse/checker-service --prod deploy --legacy /out \
     && cp packages/contracts/proto/pulse.proto /out/pulse.proto
 
