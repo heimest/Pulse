@@ -1,4 +1,9 @@
 import { randomUUID } from "node:crypto";
+import {
+  monitorCreatedOutbox,
+  monitorDeletedOutbox,
+} from "../outbox/events.js";
+import type { OutboxMessage } from "../outbox/types.js";
 import type {
   CheckResult,
   CreateCheckInput,
@@ -13,6 +18,7 @@ const DEFAULT_CHECK_LIMIT = 50;
 export function createMemoryStore(): MonitorStore {
   const monitors = new Map<string, Monitor>();
   const checks = new Map<string, CheckResult[]>();
+  const outbox: Array<OutboxMessage & { publishedAt: string | null }> = [];
 
   return {
     async listMonitors() {
@@ -35,12 +41,18 @@ export function createMemoryStore(): MonitorStore {
       };
       monitors.set(monitor.id, monitor);
       checks.set(monitor.id, []);
+      const message = monitorCreatedOutbox(monitor);
+      outbox.push({ ...message, publishedAt: null });
       return monitor;
     },
 
     async deleteMonitor(id) {
       const removed = monitors.delete(id);
       checks.delete(id);
+      if (removed) {
+        const message = monitorDeletedOutbox(id);
+        outbox.push({ ...message, publishedAt: null });
+      }
       return removed;
     },
 
@@ -69,6 +81,35 @@ export function createMemoryStore(): MonitorStore {
       return check;
     },
 
+    async enqueueOutbox(message) {
+      outbox.push({ ...message, publishedAt: null });
+    },
+
+    async listUnpublishedOutbox(limit) {
+      return outbox
+        .filter((entry) => entry.publishedAt === null)
+        .slice(0, limit)
+        .map((entry) => ({
+          id: entry.id,
+          aggregateType: entry.aggregateType,
+          aggregateId: entry.aggregateId,
+          eventType: entry.eventType,
+          routingKey: entry.routingKey,
+          payload: entry.payload,
+          createdAt: entry.createdAt,
+        }));
+    },
+
+    async markOutboxPublished(ids) {
+      const idSet = new Set(ids);
+      const publishedAt = new Date().toISOString();
+      for (const entry of outbox) {
+        if (idSet.has(entry.id) && entry.publishedAt === null) {
+          entry.publishedAt = publishedAt;
+        }
+      }
+    },
+
     async ready() {
       return true;
     },
@@ -76,6 +117,7 @@ export function createMemoryStore(): MonitorStore {
     async close() {
       monitors.clear();
       checks.clear();
+      outbox.length = 0;
     },
   };
 }
