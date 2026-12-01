@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pulse.local/events/CheckRequested/v1",
+  "title": "CheckRequested",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "type", "version", "occurredAt", "data"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "CheckRequested" },
+    "version": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["monitorId", "url", "intervalSeconds"],
+      "properties": {
+        "monitorId": { "type": "string", "format": "uuid" },
+        "url": { "type": "string", "format": "uri" },
+        "intervalSeconds": { "type": "integer", "minimum": 5 }
+      }
+    }
+  }
+}

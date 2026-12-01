@@ -1,5 +1,10 @@
 {
   "name": "@pulse/contracts",
   "private": true,
-  "description": "Shared Pulse API contracts (Protobuf)"
+  "description": "Shared Pulse API contracts (Protobuf and integration events)",
+  "type": "module",
+  "exports": {
+    "./events": "./events/types.ts",
+    "./events/routing": "./events/routing.ts"
+  }
 }

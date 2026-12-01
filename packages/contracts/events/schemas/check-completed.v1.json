@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pulse.local/events/CheckCompleted/v1",
+  "title": "CheckCompleted",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "type", "version", "occurredAt", "data"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "CheckCompleted" },
+    "version": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "monitorId",
+        "status",
+        "httpStatusCode",
+        "responseTimeMs",
+        "checkedAt",
+        "errorMessage"
+      ],
+      "properties": {
+        "monitorId": { "type": "string", "format": "uuid" },
+        "status": { "enum": ["UP", "DOWN", "UNKNOWN"] },
+        "httpStatusCode": { "type": ["integer", "null"] },
+        "responseTimeMs": { "type": ["integer", "null"] },
+        "checkedAt": { "type": "string", "format": "date-time" },
+        "errorMessage": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
