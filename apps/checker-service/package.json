@@ -11,9 +11,12 @@
   "dependencies": {
     "@grpc/grpc-js": "^1.14.0",
     "@grpc/proto-loader": "^0.8.0",
+    "@pulse/messaging": "workspace:*",
+    "amqplib": "^0.10.8",
     "fastify": "^5.8.0"
   },
   "devDependencies": {
+    "@types/amqplib": "^0.10.7",
     "@types/node": "^24.0.0",
     "tsx": "^4.20.5",
     "typescript": "~5.9.0",
