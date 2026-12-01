@@ -4,7 +4,11 @@ import { publishJson, PULSE_ROUTING_KEYS } from "@pulse/messaging";
 import type { CheckPayload, MonitorClient } from "./types.js";
 
 export interface ResultPublisher {
-  report(monitorId: string, payload: CheckPayload): Promise<void>;
+  report(
+    monitorId: string,
+    payload: CheckPayload,
+    correlationId?: string,
+  ): Promise<void>;
 }
 
 export function createHttpResultPublisher(
@@ -21,7 +25,7 @@ export function createEventResultPublisher(
   channel: ConfirmChannel,
 ): ResultPublisher {
   return {
-    async report(monitorId, payload) {
+    async report(monitorId, payload, correlationId) {
       const eventId = randomUUID();
       const checkedAt = new Date().toISOString();
       await publishJson(
@@ -32,6 +36,7 @@ export function createEventResultPublisher(
           type: "CheckCompleted",
           version: 1,
           occurredAt: checkedAt,
+          ...(correlationId ? { correlationId } : {}),
           data: {
             monitorId,
             status: payload.status,
@@ -44,6 +49,7 @@ export function createEventResultPublisher(
         {
           eventId,
           monitorId,
+          ...(correlationId ? { correlationId } : {}),
         },
       );
     },

@@ -30,8 +30,10 @@ transaction**.
 5. Consumers remain idempotent on `eventId` because the relay may republish
    after a crash between confirm and `published_at` update.
 
-## Scope in this step
+## Scope
 
 Monitor lifecycle facts (`MonitorCreated`, `MonitorDeleted`) use the outbox.
-Checker result ingestion stays on the existing HTTP path until the event-driven
-checker cutover.
+Checker results return through `CheckCompleted` when `RABBITMQ_URL` is set.
+
+See also [ops-runbook.md](./ops-runbook.md) for correlation, metrics, and DLQ
+handling.

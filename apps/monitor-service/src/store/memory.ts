@@ -31,7 +31,7 @@ export function createMemoryStore(): MonitorStore {
       return monitors.get(id) ?? null;
     },
 
-    async createMonitor(input: CreateMonitorInput) {
+    async createMonitor(input: CreateMonitorInput, meta) {
       const monitor: Monitor = {
         id: randomUUID(),
         name: input.name,
@@ -41,16 +41,16 @@ export function createMemoryStore(): MonitorStore {
       };
       monitors.set(monitor.id, monitor);
       checks.set(monitor.id, []);
-      const message = monitorCreatedOutbox(monitor);
+      const message = monitorCreatedOutbox(monitor, meta?.correlationId);
       outbox.push({ ...message, publishedAt: null });
       return monitor;
     },
 
-    async deleteMonitor(id) {
+    async deleteMonitor(id, meta) {
       const removed = monitors.delete(id);
       checks.delete(id);
       if (removed) {
-        const message = monitorDeletedOutbox(id);
+        const message = monitorDeletedOutbox(id, meta?.correlationId);
         outbox.push({ ...message, publishedAt: null });
       }
       return removed;

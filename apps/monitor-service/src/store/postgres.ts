@@ -139,7 +139,7 @@ export async function createPostgresStore(
 
     getMonitor,
 
-    async createMonitor(input: CreateMonitorInput) {
+    async createMonitor(input: CreateMonitorInput, meta) {
       const monitor: Monitor = {
         id: randomUUID(),
         name: input.name,
@@ -147,7 +147,7 @@ export async function createPostgresStore(
         intervalSeconds: input.intervalSeconds ?? DEFAULT_INTERVAL_SECONDS,
         createdAt: new Date().toISOString(),
       };
-      const outbox = monitorCreatedOutbox(monitor);
+      const outbox = monitorCreatedOutbox(monitor, meta?.correlationId);
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
@@ -173,7 +173,7 @@ export async function createPostgresStore(
       return monitor;
     },
 
-    async deleteMonitor(id) {
+    async deleteMonitor(id, meta) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
@@ -183,7 +183,10 @@ export async function createPostgresStore(
         );
         const deleted = (result.rowCount ?? 0) > 0;
         if (deleted) {
-          await insertOutbox(client, monitorDeletedOutbox(id));
+          await insertOutbox(
+            client,
+            monitorDeletedOutbox(id, meta?.correlationId),
+          );
         }
         await client.query("COMMIT");
         return deleted;

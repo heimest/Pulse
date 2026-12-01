@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { CreateCheckInput, MonitorStore } from "../domain/types.js";
+import { resolveCorrelationId } from "../http/correlation.js";
 
 interface CreateMonitorBody {
   name?: unknown;
@@ -60,12 +61,21 @@ export function registerMonitorRoutes(
       });
     }
 
-    const monitor = await store.createMonitor({
-      name: name.trim(),
-      url: url.trim(),
-      intervalSeconds: parsedInterval,
-    });
-    return reply.code(201).send(monitor);
+    const correlationId = resolveCorrelationId(
+      request.headers["x-correlation-id"],
+    );
+    const monitor = await store.createMonitor(
+      {
+        name: name.trim(),
+        url: url.trim(),
+        intervalSeconds: parsedInterval,
+      },
+      { correlationId },
+    );
+    return reply
+      .code(201)
+      .header("x-correlation-id", correlationId)
+      .send(monitor);
   });
 
   app.get<{ Params: { id: string } }>(
@@ -82,11 +92,16 @@ export function registerMonitorRoutes(
   app.delete<{ Params: { id: string } }>(
     "/monitors/:id",
     async (request, reply) => {
-      const deleted = await store.deleteMonitor(request.params.id);
+      const correlationId = resolveCorrelationId(
+        request.headers["x-correlation-id"],
+      );
+      const deleted = await store.deleteMonitor(request.params.id, {
+        correlationId,
+      });
       if (!deleted) {
         return reply.code(404).send({ error: "monitor not found" });
       }
-      return reply.code(204).send();
+      return reply.code(204).header("x-correlation-id", correlationId).send();
     },
   );
 

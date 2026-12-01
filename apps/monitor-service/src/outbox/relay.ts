@@ -41,6 +41,14 @@ export function createOutboxRelay(
     const publishedIds: string[] = [];
     for (const message of pending) {
       try {
+        const payload =
+          message.payload && typeof message.payload === "object"
+            ? (message.payload as Record<string, unknown>)
+            : {};
+        const correlationId =
+          typeof payload.correlationId === "string"
+            ? payload.correlationId
+            : undefined;
         await publishJson(
           messaging.channel,
           message.routingKey,
@@ -49,6 +57,7 @@ export function createOutboxRelay(
             eventId: message.id,
             aggregateId: message.aggregateId,
             eventType: message.eventType,
+            ...(correlationId ? { correlationId } : {}),
           },
         );
         publishedIds.push(message.id);

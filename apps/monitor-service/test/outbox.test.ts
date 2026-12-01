@@ -4,10 +4,13 @@ import { createMemoryStore } from "../src/store/memory.js";
 test("create and delete enqueue unpublished outbox events", async () => {
   const store = createMemoryStore();
 
-  const monitor = await store.createMonitor({
-    name: "Example",
-    url: "https://example.com",
-  });
+  const monitor = await store.createMonitor(
+    {
+      name: "Example",
+      url: "https://example.com",
+    },
+    { correlationId: "corr-1" },
+  );
 
   let pending = await store.listUnpublishedOutbox(10);
   expect(pending).toHaveLength(1);
@@ -19,6 +22,7 @@ test("create and delete enqueue unpublished outbox events", async () => {
   expect(pending[0]?.payload).toMatchObject({
     type: "MonitorCreated",
     version: 1,
+    correlationId: "corr-1",
     data: {
       monitorId: monitor.id,
       name: "Example",
