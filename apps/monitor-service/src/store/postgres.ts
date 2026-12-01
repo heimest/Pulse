@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
+import {
+  monitorCreatedOutbox,
+  monitorDeletedOutbox,
+} from "../outbox/events.js";
+import type { OutboxMessage } from "../outbox/types.js";
 import type {
   CheckResult,
   CreateCheckInput,
@@ -35,6 +40,21 @@ CREATE TABLE IF NOT EXISTS check_results (
 
 CREATE INDEX IF NOT EXISTS check_results_monitor_id_checked_at_idx
   ON check_results (monitor_id, checked_at DESC);
+
+CREATE TABLE IF NOT EXISTS outbox_events (
+  id UUID PRIMARY KEY,
+  aggregate_type TEXT NOT NULL,
+  aggregate_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  routing_key TEXT NOT NULL,
+  payload JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL,
+  published_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS outbox_events_unpublished_idx
+  ON outbox_events (created_at ASC)
+  WHERE published_at IS NULL;
 `;
 
 function mapMonitor(row: pg.QueryResultRow): Monitor {
@@ -57,6 +77,38 @@ function mapCheck(row: pg.QueryResultRow): CheckResult {
     checkedAt: new Date(row.checked_at).toISOString(),
     errorMessage: row.error_message,
   };
+}
+
+function mapOutbox(row: pg.QueryResultRow): OutboxMessage {
+  return {
+    id: row.id,
+    aggregateType: row.aggregate_type,
+    aggregateId: row.aggregate_id,
+    eventType: row.event_type,
+    routingKey: row.routing_key,
+    payload: row.payload,
+    createdAt: new Date(row.created_at).toISOString(),
+  };
+}
+
+async function insertOutbox(
+  client: pg.PoolClient,
+  message: OutboxMessage,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO outbox_events
+       (id, aggregate_type, aggregate_id, event_type, routing_key, payload, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
+    [
+      message.id,
+      message.aggregateType,
+      message.aggregateId,
+      message.eventType,
+      message.routingKey,
+      JSON.stringify(message.payload),
+      message.createdAt,
+    ],
+  );
 }
 
 export async function createPostgresStore(
@@ -95,25 +147,52 @@ export async function createPostgresStore(
         intervalSeconds: input.intervalSeconds ?? DEFAULT_INTERVAL_SECONDS,
         createdAt: new Date().toISOString(),
       };
-      await pool.query(
-        `INSERT INTO monitors (id, name, url, interval_seconds, created_at)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [
-          monitor.id,
-          monitor.name,
-          monitor.url,
-          monitor.intervalSeconds,
-          monitor.createdAt,
-        ],
-      );
+      const outbox = monitorCreatedOutbox(monitor);
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(
+          `INSERT INTO monitors (id, name, url, interval_seconds, created_at)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [
+            monitor.id,
+            monitor.name,
+            monitor.url,
+            monitor.intervalSeconds,
+            monitor.createdAt,
+          ],
+        );
+        await insertOutbox(client, outbox);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
       return monitor;
     },
 
     async deleteMonitor(id) {
-      const result = await pool.query(`DELETE FROM monitors WHERE id = $1`, [
-        id,
-      ]);
-      return (result.rowCount ?? 0) > 0;
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await client.query(
+          `DELETE FROM monitors WHERE id = $1`,
+          [id],
+        );
+        const deleted = (result.rowCount ?? 0) > 0;
+        if (deleted) {
+          await insertOutbox(client, monitorDeletedOutbox(id));
+        }
+        await client.query("COMMIT");
+        return deleted;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
     },
 
     async listChecks(monitorId, limit = DEFAULT_CHECK_LIMIT) {
@@ -159,6 +238,41 @@ export async function createPostgresStore(
         ],
       );
       return check;
+    },
+
+    async enqueueOutbox(message) {
+      const client = await pool.connect();
+      try {
+        await insertOutbox(client, message);
+      } finally {
+        client.release();
+      }
+    },
+
+    async listUnpublishedOutbox(limit) {
+      const result = await pool.query(
+        `SELECT id, aggregate_type, aggregate_id, event_type, routing_key,
+                payload, created_at
+         FROM outbox_events
+         WHERE published_at IS NULL
+         ORDER BY created_at ASC
+         LIMIT $1`,
+        [limit],
+      );
+      return result.rows.map(mapOutbox);
+    },
+
+    async markOutboxPublished(ids) {
+      if (ids.length === 0) {
+        return;
+      }
+      await pool.query(
+        `UPDATE outbox_events
+         SET published_at = NOW()
+         WHERE id = ANY($1::uuid[])
+           AND published_at IS NULL`,
+        [ids],
+      );
     },
 
     async ready() {

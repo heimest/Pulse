@@ -1,3 +1,5 @@
+import type { OutboxWriter } from "../outbox/types.js";
+
 export type MonitorStatus = "UP" | "DOWN" | "UNKNOWN";
 
 export interface Monitor {
@@ -31,7 +33,7 @@ export interface CreateCheckInput {
   errorMessage?: string | null;
 }
 
-export interface MonitorStore {
+export interface MonitorStore extends OutboxWriter {
   listMonitors(): Promise<Monitor[]>;
   getMonitor(id: string): Promise<Monitor | null>;
   createMonitor(input: CreateMonitorInput): Promise<Monitor>;

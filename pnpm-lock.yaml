@@ -268,6 +268,9 @@ importers:
       '@grpc/proto-loader':
         specifier: ^0.8.0
         version: 0.8.1
+      '@pulse/messaging':
+        specifier: workspace:*
+        version: link:../../packages/messaging
       fastify:
         specifier: ^5.8.0
         version: 5.12.8

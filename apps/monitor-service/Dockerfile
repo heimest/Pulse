@@ -5,12 +5,16 @@ FROM base AS builder
 RUN npm install --global pnpm@12.11.2
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/messaging/package.json packages/messaging/package.json
 COPY apps/monitor-service/package.json apps/monitor-service/package.json
 RUN pnpm install --frozen-lockfile
 COPY packages/contracts/proto packages/contracts/proto
+COPY packages/messaging/tsconfig.json packages/messaging/tsconfig.json
+COPY packages/messaging/src packages/messaging/src
 COPY apps/monitor-service/tsconfig.json apps/monitor-service/tsconfig.json
 COPY apps/monitor-service/src apps/monitor-service/src
-RUN pnpm --filter @pulse/monitor-service build \
+RUN pnpm --filter @pulse/messaging build \
+    && pnpm --filter @pulse/monitor-service build \
     && pnpm --filter @pulse/monitor-service --prod deploy --legacy /out \
     && cp packages/contracts/proto/pulse.proto /out/pulse.proto
 
