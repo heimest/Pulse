@@ -15,6 +15,19 @@ services:
     volumes:
       - pulse_pg_data:/var/lib/postgresql/data
 
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - pulse_rabbitmq_data:/var/lib/rabbitmq
+
   monitor-service:
     build:
       context: .
@@ -23,10 +36,13 @@ services:
       PORT: "3000"
       DATABASE_URL: postgres://pulse:pulse@postgres:5432/pulse
       CHECKER_GRPC_URL: checker-service:50051
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
     ports:
       - "3000:3000"
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       checker-service:
         condition: service_started
@@ -40,11 +56,15 @@ services:
       GRPC_PORT: "50051"
       MONITOR_SERVICE_URL: http://monitor-service:3000
       CHECK_INTERVAL_MS: "30000"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
     ports:
       - "3001:3001"
       - "50051:50051"
     depends_on:
-      - postgres
+      postgres:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
 
   composition-service:
     build:
@@ -70,3 +90,4 @@ services:
 
 volumes:
   pulse_pg_data:
+  pulse_rabbitmq_data:
