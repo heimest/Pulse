@@ -143,6 +143,19 @@ services:
       monitor-service:
         condition: service_started
 
+  status-service:
+    build:
+      context: .
+      dockerfile: apps/status-service/Dockerfile
+    environment:
+      PORT: "3003"
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+    ports:
+      - "3003:3003"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
   frontend:
     build:
       context: .

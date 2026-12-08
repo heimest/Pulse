@@ -4,7 +4,11 @@
  */
 
 export type PulseEventType =
-  "MonitorCreated" | "MonitorDeleted" | "CheckRequested" | "CheckCompleted";
+  | "MonitorCreated"
+  | "MonitorDeleted"
+  | "CheckRequested"
+  | "CheckCompleted"
+  | "StatusChanged";
 
 export interface PulseEventEnvelope<
   TType extends PulseEventType = PulseEventType,
@@ -44,6 +48,16 @@ export interface CheckCompletedData {
   errorMessage: string | null;
 }
 
+/** Narrow fact emitted by status-service after its field projection changes. */
+export interface StatusChangedData {
+  monitorId: string;
+  name: string;
+  status: "UP" | "DOWN" | "UNKNOWN";
+  previousStatus: "UP" | "DOWN" | "UNKNOWN" | null;
+  changedAt: string;
+  sourceEventId: string;
+}
+
 export type MonitorCreatedEvent = PulseEventEnvelope<
   "MonitorCreated",
   MonitorCreatedData
@@ -60,9 +74,14 @@ export type CheckCompletedEvent = PulseEventEnvelope<
   "CheckCompleted",
   CheckCompletedData
 >;
+export type StatusChangedEvent = PulseEventEnvelope<
+  "StatusChanged",
+  StatusChangedData
+>;
 
 export type PulseIntegrationEvent =
   | MonitorCreatedEvent
   | MonitorDeletedEvent
   | CheckRequestedEvent
-  | CheckCompletedEvent;
+  | CheckCompletedEvent
+  | StatusChangedEvent;

@@ -12,10 +12,12 @@
 
 ## After (target in this branch)
 
-| Interaction                            | Style            | Notes                                                 |
-| -------------------------------------- | ---------------- | ----------------------------------------------------- |
-| Monitor lifecycle → Checker            | Async events     | Outbox → `pulse.events` → `pulse.checker.work`        |
-| Checker results → Monitor              | Async events     | Checker outbox → `check.completed` → Monitor consumer |
-| Facts → Composition                    | Async projection | `pulse.composition.projections` local read model      |
-| Create / get / saga / GraphQL fallback | Sync             | Immediate answers stay HTTP/gRPC                      |
-| Optional Kafka dual-publish            | Retained log     | Same envelopes when `KAFKA_BROKERS` is set            |
+| Interaction                            | Style            | Notes                                                  |
+| -------------------------------------- | ---------------- | ------------------------------------------------------ |
+| Monitor lifecycle → Checker            | Async events     | Outbox → `pulse.events` → `pulse.checker.work`         |
+| Checker results → Monitor              | Async events     | Checker outbox → `check.completed` → Monitor consumer  |
+| Facts → Composition                    | Async projection | `pulse.composition.projections` local read model       |
+| Facts → Status                         | Async projection | `pulse.status.board` keeps only id, name, status, time |
+| Status → bus                           | Async event      | `status.changed` when that projected status flips      |
+| Create / get / saga / GraphQL fallback | Sync             | Immediate answers stay HTTP/gRPC                       |
+| Optional Kafka dual-publish            | Retained log     | Same envelopes when `KAFKA_BROKERS` is set             |

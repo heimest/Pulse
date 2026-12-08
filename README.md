@@ -36,6 +36,7 @@ docker compose up --build
 - Monitor : `http://127.0.0.1:3000`
 - Checker : `http://127.0.0.1:3001`
 - Composition : `http://127.0.0.1:3002`
+- Status : `http://127.0.0.1:3003` (`GET /statuses`)
 - Postgres (hôte) : `postgres://pulse:pulse@127.0.0.1:5433/pulse`
 - RabbitMQ AMQP : `amqp://guest:guest@127.0.0.1:5672`
 - RabbitMQ UI : `http://127.0.0.1:15672` (guest/guest)
@@ -43,7 +44,9 @@ docker compose up --build
 
 Avec `RABBITMQ_URL` (défaut Compose) : Monitor publie via outbox, Checker
 consomme les faits et republie `CheckCompleted`, Composition projette une vue
-locale. Sans `RABBITMQ_URL`, le Checker garde le polling REST.
+locale, Status ne garde que l’état utile au tableau (`monitorId`, `name`,
+`status`, `lastCheckedAt`) et publie `StatusChanged` si cet état change. Sans
+`RABBITMQ_URL`, le Checker garde le polling REST et Status reste vide.
 
 Avec `REDIS_URL` (défaut Compose) : rate-limit Monitor (String+TTL), registre
 Checker partagé (Hash/Set/ZSet), miroir de projection Composition
@@ -57,8 +60,8 @@ Kafka optionnel (retained log) :
 KAFKA_BROKERS=kafka:9092 docker compose --profile kafka up --build
 ```
 
-Voir plus bas **TP Event-Driven** / **TP NoSQL**, puis `docs/eda/` et
-`docs/nosql/`.
+Voir plus bas **TP Event-Driven**, **TP NoSQL** et **Sujet 2026**, puis
+`docs/eda/` et `docs/nosql/`.
 
 ### Services Node locaux avec Postgres
 
@@ -104,6 +107,7 @@ Accès via la gateway Istio :
 | `http://127.0.0.1:31380/checker-service/health` | Checker |
 | `http://127.0.0.1:31380/checker-service/checks/run` | Cycle manuel (POST) |
 | `http://127.0.0.1:31380/composition/graphql` | GraphQL composition |
+| `http://127.0.0.1:31380/status/statuses` | Projection Status |
 
 Manifests : `infra/k8s/infrastructure.yaml`, `microservices.yaml`,
 `enforce-mtls.yaml`, `circuit-breaker.yaml`, `ci-smoke.yaml`.
@@ -240,12 +244,12 @@ pnpm verify
 ### TP Event-Driven — RabbitMQ (et Kafka optionnel)
 
 **Choix Pulse.** On prend **RabbitMQ** comme bus d’événements entre Monitor,
-Checker et Composition (exchange `pulse.events`, queues work / retry / DLQ,
-confirms, ack, prefetch). Les faits passent par un **outbox Postgres** + relay,
-avec idempotence côté conso. Composition tient une **projection locale** (CQRS
-léger) et retombe sur le REST Monitor si la vue est vide. Kafka est optionnel
-(`--profile kafka`) pour comparer un retained log, sans remplacer les queues
-live. Détails : `docs/eda/`.
+Checker, Composition et Status (exchange `pulse.events`, queues work / retry /
+DLQ, confirms, ack, prefetch). Les faits passent par un **outbox Postgres** +
+relay, avec idempotence côté conso. Composition tient une **projection locale**
+(CQRS léger) et retombe sur le REST Monitor si la vue est vide. Status ne garde
+que quatre champs. Kafka est optionnel (`--profile kafka`) pour comparer un
+retained log, sans remplacer les queues live. Détails : `docs/eda/`.
 
 **Écarts avec le TP / case study rental.**
 
@@ -285,6 +289,30 @@ AOF + `maxmemory` LRU. Détails : `docs/nosql/`.
 
 Sans `REDIS_URL`, les services gardent le comportement mémoire (tests / démos
 légères). Sans `RABBITMQ_URL`, le Checker repasse en polling REST.
+
+### Sujet 2026 — 3e service par événements + projection
+
+Le sujet (`Projet 2026`) demande, au palier 15/20, un **troisième service local
+qui ne parle aux autres que par événements**, avec :
+
+- les événements nommés ;
+- une file : Redis List (simple), **RabbitMQ** (retenu ici), ou Kafka ;
+- une **projection** au sens NoSQL : ne garder que les champs utiles à ce
+  service (l’exemple du sujet : un service livraison ne stocke que l’id de
+  commande et l’adresse).
+
+**Choix.** On réutilise RabbitMQ déjà en place (`pulse.events`). On n’ajoute
+pas une file Redis : le cours EDA prend RabbitMQ comme broker, les Lists
+restent l’exemple pédagogique du case study rental.
+
+**Service.** `status-service` consomme `MonitorCreated`, `MonitorDeleted` et
+`CheckCompleted` sur la queue `pulse.status.board`. Sa projection ne contient
+que `monitorId`, `name`, `status`, `lastCheckedAt`. L’URL, l’intervalle, le
+code HTTP, la latence et le message d’erreur ne sont pas stockés. Quand le
+statut projeté change, il publie `StatusChanged`.
+
+Composition garde, elle, une vue plus large pour GraphQL. Status est la vue
+étroite demandée par le sujet. Détail : `docs/eda/status-projection.md`.
 
 ## 1. Présentation du projet
 

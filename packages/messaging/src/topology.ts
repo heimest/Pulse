@@ -11,6 +11,7 @@ export const PULSE_ROUTING_KEYS = {
   MonitorDeleted: "monitor.deleted",
   CheckRequested: "check.requested",
   CheckCompleted: "check.completed",
+  StatusChanged: "status.changed",
 } as const;
 
 export const PULSE_QUEUES = {
@@ -23,6 +24,9 @@ export const PULSE_QUEUES = {
   compositionProjections: "pulse.composition.projections",
   compositionProjectionsRetry: "pulse.composition.projections.retry",
   compositionProjectionsDlq: "pulse.composition.projections.dlq",
+  statusBoard: "pulse.status.board",
+  statusBoardRetry: "pulse.status.board.retry",
+  statusBoardDlq: "pulse.status.board.dlq",
 } as const;
 
 export interface QueueTopology {
@@ -53,6 +57,16 @@ export const PULSE_QUEUE_TOPOLOGIES: QueueTopology[] = [
     work: PULSE_QUEUES.compositionProjections,
     retry: PULSE_QUEUES.compositionProjectionsRetry,
     dlq: PULSE_QUEUES.compositionProjectionsDlq,
+    bindingKeys: [
+      PULSE_ROUTING_KEYS.MonitorCreated,
+      PULSE_ROUTING_KEYS.MonitorDeleted,
+      PULSE_ROUTING_KEYS.CheckCompleted,
+    ],
+  },
+  {
+    work: PULSE_QUEUES.statusBoard,
+    retry: PULSE_QUEUES.statusBoardRetry,
+    dlq: PULSE_QUEUES.statusBoardDlq,
     bindingKeys: [
       PULSE_ROUTING_KEYS.MonitorCreated,
       PULSE_ROUTING_KEYS.MonitorDeleted,
