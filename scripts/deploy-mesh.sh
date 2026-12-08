@@ -45,6 +45,7 @@ echo "Waiting for application Deployments..."
 kubectl wait --for=condition=available --timeout=180s deployment/monitor-service
 kubectl wait --for=condition=available --timeout=180s deployment/checker-service
 kubectl wait --for=condition=available --timeout=180s deployment/composition-service
+kubectl wait --for=condition=available --timeout=180s deployment/status-service
 kubectl wait --for=condition=available --timeout=180s deployment/frontend
 
 echo "Mesh deploy complete."

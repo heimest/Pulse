@@ -9,6 +9,7 @@ Additive fields are **not** silently compatible for strict validators.
 - `MonitorDeleted` v1
 - `CheckRequested` v1
 - `CheckCompleted` v1
+- `StatusChanged` v1 (projected availability: id, name, status, previous status)
 
 Examples live under `packages/contracts/events/examples/`.
 

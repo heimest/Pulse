@@ -15,6 +15,7 @@
 | `MonitorDeleted` | `monitor.deleted` |
 | `CheckRequested` | `check.requested` |
 | `CheckCompleted` | `check.completed` |
+| `StatusChanged`  | `status.changed`  |
 
 ## Queues
 
@@ -23,6 +24,11 @@
 | `pulse.checker.work`            | `monitor.created`, `monitor.deleted`, `check.requested` | Checker     | `pulse.checker.work.retry`            | `pulse.checker.work.dlq`            |
 | `pulse.monitor.results`         | `check.completed`                                       | Monitor     | `pulse.monitor.results.retry`         | `pulse.monitor.results.dlq`         |
 | `pulse.composition.projections` | `monitor.created`, `monitor.deleted`, `check.completed` | Composition | `pulse.composition.projections.retry` | `pulse.composition.projections.dlq` |
+| `pulse.status.board`            | `monitor.created`, `monitor.deleted`, `check.completed` | Status      | `pulse.status.board.retry`            | `pulse.status.board.dlq`            |
+
+`status.changed` is published by Status on the same exchange when the projected
+availability changes. No queue is bound to it yet: a later alerter can subscribe
+without changing producers.
 
 ## Retry policy
 

@@ -39,6 +39,26 @@ if [[ "$FOUND" != "1" ]]; then
   exit 1
 fi
 
+STATUS_URL="${STATUS_URL:-http://127.0.0.1:3003}"
+echo "==> status projection"
+DEADLINE=$((SECONDS + 30))
+CARD=""
+while (( SECONDS < DEADLINE )); do
+  CARD="$(curl -fsS "$STATUS_URL/statuses/$MONITOR_ID" || true)"
+  if printf '%s' "$CARD" | python3 -c 'import json,sys; card=json.load(sys.stdin); assert set(card)=={"monitorId","name","status","lastCheckedAt"}'; then
+    echo "$CARD" | python3 -m json.tool
+    break
+  fi
+  CARD=""
+  sleep 2
+done
+
+if [[ -z "$CARD" ]]; then
+  echo "timed out waiting for status projection" >&2
+  curl -fsS "$STATUS_URL/metrics/eda" | python3 -m json.tool || true
+  exit 1
+fi
+
 echo "==> eda metrics"
 curl -fsS "$MONITOR_URL/metrics/eda" | python3 -m json.tool
 echo "OK eda smoke"

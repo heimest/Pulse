@@ -8,6 +8,7 @@ IMAGES=(
   "pulse/monitor-service:local|apps/monitor-service/Dockerfile"
   "pulse/checker-service:local|apps/checker-service/Dockerfile"
   "pulse/composition-service:local|apps/composition-service/Dockerfile"
+  "pulse/status-service:local|apps/status-service/Dockerfile"
   "pulse/frontend:local|apps/frontend/Dockerfile"
 )
 

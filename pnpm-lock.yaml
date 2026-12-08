@@ -333,6 +333,28 @@ importers:
         specifier: ^4.1.0
         version: 4.1.12(@types/node@24.19.2)(vite@7.3.8(@types/node@24.19.2)(lightningcss@1.33.0)(tsx@4.23.15))
 
+  apps/status-service:
+    dependencies:
+      '@pulse/messaging':
+        specifier: workspace:*
+        version: link:../../packages/messaging
+      fastify:
+        specifier: ^5.8.0
+        version: 5.12.8
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.2
+      tsx:
+        specifier: ^4.20.5
+        version: 4.23.15
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.12(@types/node@24.19.2)(vite@7.3.8(@types/node@24.19.2)(lightningcss@1.33.0)(tsx@4.23.15))
+
   packages/contracts: {}
 
   packages/kafka-bridge:
