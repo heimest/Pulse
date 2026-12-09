@@ -20,6 +20,7 @@ export function startCheckGrpcServer(
   httpChecker: HttpChecker,
   bindAddress: string,
   log: RunnerLog,
+  hooks?: { onReady?: () => void },
 ): grpc.Server {
   const pulseNamespace = loadPulsePackage().pulse as Record<string, unknown>;
   const checkService = pulseNamespace.CheckService as PulseService;
@@ -113,6 +114,7 @@ export function startCheckGrpcServer(
         return;
       }
       log.info({ bindAddress, port }, "checker gRPC server listening");
+      hooks?.onReady?.();
     },
   );
 

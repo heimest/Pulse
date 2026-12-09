@@ -1,7 +1,10 @@
 import { afterEach, expect, test } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app.js";
-import type { CheckGrpcClient } from "../src/grpc/check-client.js";
+import {
+  CheckerUnavailableError,
+  type CheckGrpcClient,
+} from "../src/grpc/check-client.js";
 import { createMemoryStore } from "../src/store/memory.js";
 
 let app: FastifyInstance;
@@ -74,4 +77,50 @@ test("POST /monitors/saga compensates when the first check is DOWN", async () =>
 
   const listed = await app.inject({ method: "GET", url: "/monitors" });
   expect(listed.json()).toHaveLength(0);
+});
+
+test("POST /monitors/saga returns 503 and keeps no monitor when the checker is down", async () => {
+  const checker: CheckGrpcClient = {
+    async checkOnce() {
+      throw new CheckerUnavailableError("checker service is not reachable");
+    },
+    close() {},
+  };
+  app = buildApp({ store: createMemoryStore(), checker });
+
+  const response = await app.inject({
+    method: "POST",
+    url: "/monitors/saga",
+    payload: {
+      name: "Offline",
+      url: "https://example.com",
+      intervalSeconds: 30,
+    },
+  });
+
+  expect(response.statusCode).toBe(503);
+  expect(response.json()).toEqual({ error: "checker service unavailable" });
+  const listed = await app.inject({ method: "GET", url: "/monitors" });
+  expect(listed.json()).toHaveLength(0);
+});
+
+test("POST /monitors/saga rejects an invalid url before calling the checker", async () => {
+  let called = false;
+  const checker: CheckGrpcClient = {
+    async checkOnce() {
+      called = true;
+      throw new Error("should not be called");
+    },
+    close() {},
+  };
+  app = buildApp({ store: createMemoryStore(), checker });
+
+  const response = await app.inject({
+    method: "POST",
+    url: "/monitors/saga",
+    payload: { name: "Bad", url: "not-a-url" },
+  });
+
+  expect(response.statusCode).toBe(400);
+  expect(called).toBe(false);
 });

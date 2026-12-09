@@ -1,7 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import type { FixedWindowRateLimiter } from "@pulse/redis";
 import type { MonitorStore } from "../domain/types.js";
-import type { CheckGrpcClient } from "../grpc/check-client.js";
+import {
+  CheckerUnavailableError,
+  type CheckGrpcClient,
+} from "../grpc/check-client.js";
 import { enforceRateLimit } from "../http/rate-limit.js";
 import { runCreateMonitorSaga } from "../saga/create-monitor-saga.js";
 
@@ -78,9 +81,13 @@ export function registerSagaRoutes(
         return reply.code(201).send(outcome);
       } catch (error) {
         request.log.error({ err: error }, "monitor saga failed");
+        if (error instanceof CheckerUnavailableError) {
+          return reply.code(503).send({
+            error: "checker service unavailable",
+          });
+        }
         return reply.code(502).send({
           error: "saga failed while contacting the checker service",
-          detail: error instanceof Error ? error.message : "unknown error",
         });
       }
     },
