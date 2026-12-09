@@ -22,7 +22,10 @@ const kafkaBrokers = process.env.KAFKA_BROKERS;
 const redisUrl = process.env.REDIS_URL;
 
 const httpChecker = createHttpChecker();
-const deps: CheckerDependencies = {};
+const readiness = { grpc: false };
+const deps: CheckerDependencies = {
+  ready: () => readiness.grpc,
+};
 const app = buildApp(deps);
 
 const outbox = databaseUrl
@@ -58,6 +61,11 @@ const grpcServer = startCheckGrpcServer(
   httpChecker,
   `0.0.0.0:${grpcPort}`,
   app.log,
+  {
+    onReady() {
+      readiness.grpc = true;
+    },
+  },
 );
 
 let messagingClose: (() => Promise<void>) | undefined;

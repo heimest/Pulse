@@ -13,6 +13,12 @@ import type { Pool } from "pg";
 
 const port = Number(process.env.PORT ?? 3000);
 const checkerGrpcUrl = process.env.CHECKER_GRPC_URL ?? "127.0.0.1:50051";
+const checkerConnectTimeoutMs = Number(
+  process.env.CHECKER_GRPC_CONNECT_TIMEOUT_MS ?? 2_000,
+);
+const checkerReadTimeoutMs = Number(
+  process.env.CHECKER_GRPC_READ_TIMEOUT_MS ?? 3_000,
+);
 const rabbitmqUrl = process.env.RABBITMQ_URL;
 const kafkaBrokers = process.env.KAFKA_BROKERS;
 const redisUrl = process.env.REDIS_URL;
@@ -20,7 +26,10 @@ const rateLimit = Number(process.env.MONITOR_RATE_LIMIT ?? 60);
 const rateWindowSeconds = Number(process.env.MONITOR_RATE_WINDOW_SECONDS ?? 60);
 
 const { store, outbox, closeOutbox } = await createStore();
-const checker = createCheckGrpcClient(checkerGrpcUrl);
+const checker = createCheckGrpcClient(checkerGrpcUrl, {
+  connectTimeoutMs: checkerConnectTimeoutMs,
+  readTimeoutMs: checkerReadTimeoutMs,
+});
 
 let redis: PulseRedis | undefined;
 const rateLimiter = redisUrl

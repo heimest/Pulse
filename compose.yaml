@@ -88,8 +88,22 @@ services:
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
       REDIS_URL: redis://redis:6379
       KAFKA_BROKERS: ${KAFKA_BROKERS:-}
+      CHECKER_GRPC_CONNECT_TIMEOUT_MS: "2000"
+      CHECKER_GRPC_READ_TIMEOUT_MS: "3000"
     ports:
       - "3000:3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health/ready').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
     depends_on:
       postgres:
         condition: service_healthy
@@ -98,7 +112,7 @@ services:
       redis:
         condition: service_healthy
       checker-service:
-        condition: service_started
+        condition: service_healthy
 
   checker-service:
     build:
@@ -116,6 +130,18 @@ services:
     ports:
       - "3001:3001"
       - "50051:50051"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/health/ready').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
     depends_on:
       postgres:
         condition: service_healthy

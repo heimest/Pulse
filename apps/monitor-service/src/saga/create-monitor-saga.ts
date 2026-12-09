@@ -4,7 +4,10 @@ import type {
   Monitor,
   MonitorStore,
 } from "../domain/types.js";
-import type { CheckGrpcClient } from "../grpc/check-client.js";
+import {
+  CheckerUnavailableError,
+  type CheckGrpcClient,
+} from "../grpc/check-client.js";
 
 export type SagaOutcome =
   | {
@@ -31,10 +34,21 @@ export async function runCreateMonitorSaga(
 ): Promise<SagaOutcome> {
   const monitor = await store.createMonitor(input);
 
-  const grpcResult = await checker.checkOnce({
-    monitorId: monitor.id,
-    url: monitor.url,
-  });
+  let grpcResult;
+  try {
+    grpcResult = await checker.checkOnce({
+      monitorId: monitor.id,
+      url: monitor.url,
+    });
+  } catch (error) {
+    await store.deleteMonitor(monitor.id);
+    if (error instanceof CheckerUnavailableError) {
+      throw error;
+    }
+    throw new CheckerUnavailableError(
+      error instanceof Error ? error.message : "checker service unavailable",
+    );
+  }
 
   const check = await store.addCheck(monitor.id, {
     status: grpcResult.status,

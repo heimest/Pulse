@@ -3,6 +3,8 @@ import type { CheckRunner } from "./runner.js";
 
 export interface CheckerDependencies {
   runner?: CheckRunner;
+  /** When omitted, the process is treated as ready. */
+  ready?: () => boolean;
 }
 
 export function buildApp(deps: CheckerDependencies = {}) {
@@ -10,7 +12,12 @@ export function buildApp(deps: CheckerDependencies = {}) {
 
   app.get("/health", async () => ({ status: "ok" }));
   app.get("/health/live", async () => ({ status: "ok" }));
-  app.get("/health/ready", async () => ({ status: "ok" }));
+  app.get("/health/ready", async (_request, reply) => {
+    if (deps.ready && !deps.ready()) {
+      return reply.code(503).send({ status: "not_ready" });
+    }
+    return { status: "ok" };
+  });
 
   app.post("/checks/run", async (_request, reply) => {
     if (!deps.runner) {

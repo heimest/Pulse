@@ -241,6 +241,39 @@ pnpm supply-chain-policy
 pnpm verify
 ```
 
+### TP 03 — appel synchrone Monitor vers Checker
+
+Le cours demande un appel entre deux services, avec un contrat explicite, des
+délais, une adresse par nom Docker, et un **503** si le service appelé ne
+répond pas. On n'invente pas de résultat de check.
+
+**Contrat.** `POST /monitors/saga` sur Monitor appelle `CheckOnce` en gRPC.
+L'adresse est `CHECKER_GRPC_URL` (`checker-service:50051` dans Compose).
+
+| Situation | Réponse |
+|---|---|
+| Corps invalide | `400`, le Checker n'est pas appelé |
+| Checker joignable, site `UP` | `201` |
+| Checker joignable, site `DOWN` | `409`, moniteur supprimé |
+| Checker injoignable ou trop lent | `503`, moniteur supprimé |
+
+**Délais.** `CHECKER_GRPC_CONNECT_TIMEOUT_MS` (2 s) borne l'attente du
+processus. `CHECKER_GRPC_READ_TIMEOUT_MS` (3 s) borne la réponse `CheckOnce`.
+
+**Compose.** Le Checker n'est prêt que lorsque son serveur gRPC écoute
+(`/health/ready`). Monitor attend `service_healthy`, pas seulement le
+démarrage du conteneur.
+
+Preuve locale, puis en CI (`Inter-service integration`, journaux Compose
+conservés 7 jours) :
+
+```bash
+docker compose up --build --detach --wait postgres rabbitmq redis checker-service monitor-service
+./scripts/inter-service-smoke.sh nominal
+docker compose stop checker-service
+./scripts/inter-service-smoke.sh degraded
+```
+
 ### TP Event-Driven — RabbitMQ (et Kafka optionnel)
 
 **Choix Pulse.** On prend **RabbitMQ** comme bus d’événements entre Monitor,
